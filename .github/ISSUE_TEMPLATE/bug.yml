@@ -1,0 +1,25 @@
+name: Bug report
+description: Report a reproducible Forever Grind problem
+body:
+  - type: markdown
+    attributes:
+      value: Reports are public. Never attach SavedVariables or logs. Redact names, paths, chat, coordinates, notes and account information.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the expected outcome, actual outcome and first sanitized error if available.
+    validations:
+      required: true
+  - type: input
+    id: diagnostics
+    attributes:
+      label: Safe diagnostic line
+      description: Paste only the line printed by /fg diagnostics. If unavailable, give the addon and game versions.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include locale, optional addon versions and whether this happens with only Forever Grind enabled.

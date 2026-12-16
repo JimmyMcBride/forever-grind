@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: Forever Grind
+## IconTexture: Interface\AddOns\ForeverGrind\Media\Icon
 ## Notes: Native XP-bar projections, farming sessions, loot estimates, and a shared location journal.
 ## Author: JimmyMcBride
-## Version: 0.2.0
-## OptionalDeps: Auctionator, TomTom
+## Version: 0.4.4
+## OptionalDeps: ForeverMarketWatch, Auctionator, TradeSkillMaster, Auc-Advanced, AuctionDB, NaowhForever, NaowhForever_QoL, ForeverLedger, TomTom, EllesmereUI
 ## SavedVariables: ForeverGrindDB
 ## SavedVariablesPerCharacter: ForeverGrindCharacterDB
 
@@ -12,10 +13,12 @@ Route.lua
 Kills.lua
 Session.lua
 Valuation.lua
+Pricing.lua
 Parsing.lua
 Collector.lua
 XPBar.lua
 UI.lua
 Report.lua
 Map.lua
+Ellesmere.lua
 Core.lua

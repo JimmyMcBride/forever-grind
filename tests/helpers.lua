@@ -19,7 +19,7 @@ end
 
 function H.pure()
     local FG = {}
-    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Parsing", "Collector", "XPBar", "UI", "Report", "Map" }) do H.load(FG, name .. ".lua") end
+    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere" }) do H.load(FG, name .. ".lua") end
     return FG
 end
 
@@ -65,8 +65,15 @@ function H.native(options)
     local FG, env = {}, setmetatable({}, { __index = _G })
     local w = { FG = FG, env = env, now = 0, epoch = 10000, frames = {}, timers = {}, requests = {},
         xp = 100, maximum = 1000, level = 10, loot = {}, quests = {}, offers = {}, bags = { { itemID = 1, isBound = false } },
-        items = { [1] = { vendor = 10, binding = 0 } }, quotes = {}, hooks = {} }
+        items = { [1] = { vendor = 10, binding = 0 } }, faction = "Alliance", hooks = {} }
     env._G = env
+    env.ForeverGrindDB, env.ForeverGrindCharacterDB = options.db, options.character
+    env.FMWData = options.snapshot
+    function w:setMarketQuote(ask, ageHours)
+        env.FMWData = { market = "US Normal Alliance", snapshot = self.epoch - (ageHours or 0) * 3600,
+            items = { [1] = { ask = ask, median = ask * 2 } } }
+    end
+    env.print = function(value) w.message = value end
     for k, v in pairs(H.globals) do env[k] = v end
     local F = {}
     F.__index = F
@@ -76,9 +83,14 @@ function H.native(options)
     function F:SetHeight(x) self.height = x end
     function F:GetWidth() return self.width or 400 end
     function F:GetHeight() return self.height or 200 end
-    function F:SetPoint(...) structural(self); self.point = { ... } end
+    function F:SetPoint(...)
+        structural(self)
+        self.point = { ... }
+        self.points = self.points or {}
+        self.points[self.point[1]] = self.point
+    end
     function F:GetPoint() return unpack(self.point or { "TOP", env.UIParent, "TOP", 0, -60 }) end
-    function F:ClearAllPoints() structural(self); self.point = nil end
+    function F:ClearAllPoints() structural(self); self.point, self.points = nil, nil end
     function F:SetText(text)
         self.text = tostring(text or "")
         if self.scripts.OnTextChanged then self.scripts.OnTextChanged(self) end
@@ -114,6 +126,9 @@ function H.native(options)
     function F:SetTexture(value) self.texture = value end
     function F:SetVertexColor(...) self.color = { ... } end
     function F:SetAlpha(value) self.alpha = value end
+    function F:SetMinMaxValues(a, b) self.minimum, self.maximum = a, b end
+    function F:SetValue(value) self.value = value end
+    function F:SetBackdropColor(...) self.backdropColor = { ... } end
     function F:SetStartPoint(...) self.startPoint = { ... } end
     function F:SetEndPoint(...) self.endPoint = { ... } end
     function F:GetFont() return "font", 11, "OUTLINE" end
@@ -121,7 +136,8 @@ function H.native(options)
     function F:AddLine(text) self.lines = self.lines or {}; self.lines[#self.lines + 1] = text end
     function F:SetHyperlink(link) self.link = link end
     for _, method in ipairs({ "SetAllPoints", "SetClipsChildren", "EnableMouseWheel", "RegisterForClicks", "SetThickness", "SetTexCoord", "SetJustifyH", "SetFont", "SetFrameStrata", "SetClampedToScreen", "SetMovable", "EnableMouse", "RegisterForDrag",
-        "SetBackdrop", "SetBackdropColor", "SetAutoFocus", "ClearFocus", "StartMoving", "StopMovingOrSizing", "SetScale", "SetWordWrap", "SetHighlightTexture", "SetJustifyV" }) do
+        "SetBackdrop", "SetBackdropBorderColor", "SetNormalFontObject", "SetHighlightFontObject", "SetDisabledFontObject",
+        "SetStatusBarTexture", "SetStatusBarColor", "SetAutoFocus", "ClearFocus", "StartMoving", "StopMovingOrSizing", "SetScale", "SetWordWrap", "SetHighlightTexture", "SetJustifyV" }) do
         F[method] = function() end
     end
     function env.CreateFrame(kind, name, parent, template)
@@ -143,10 +159,14 @@ function H.native(options)
         RegisterAddOnCategory = function() end, OpenToCategory = function(id) w.opened = id end }
     env.GetTime, env.time = function() return w.now end, function() return w.epoch end
     env.date = os.date
+    env.GetXPExhaustion = function() return w.rested end
+    env.IsXPUserDisabled = function() return w.xpDisabled end
+    env.IsPlayerAtEffectiveMaxLevel = function() return w.maxLevel end
     env.UnitXP, env.UnitXPMax, env.UnitLevel = function() return w.xp end, function() return w.maximum end, function() return w.level end
     w.units = { player = { guid = "Player-1", name = "Tester" } }
     env.UnitName = function(unit) return w.units[unit] and w.units[unit].name end
     env.GetRealmName = function() return "Realm" end
+    env.UnitFactionGroup = function() return w.faction end
     env.UnitGUID = function(unit) return w.units[unit] and w.units[unit].guid end
     env.UnitNameFromGUID = function(guid) return w.names and w.names[guid] end
     env.GetCursorPosition = function() return w.cursorX or 0, w.cursorY or 0 end
@@ -215,14 +235,9 @@ function H.native(options)
     w.bar, w.reputation = bar, env.CreateFrame("Frame")
     w.reputation.stock = true
     env.StatusTrackingBarManager = { barContainers = { { bars = { [1] = bar, [2] = w.reputation } } } }
-    if options.auctionator then
-        env.Auctionator = { API = { v1 = {
-            GetAuctionPriceByItemLink = function(_, link) local q = w.quotes[link]; return q and q.price end,
-            GetAuctionAgeByItemLink = function(_, link) local q = w.quotes[link]; return q and q.age end,
-            RegisterForDBUpdate = function(_, callback) w.priceUpdate = callback end,
-        } } }
-    end
-    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Core" }) do H.load(FG, name .. ".lua", env) end
+    env.Auctionator = options.auctionator
+    if options.ellesmere then env.EllesmereUI = options.ellesmere(w) end
+    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere", "Core" }) do H.load(FG, name .. ".lua", env) end
     function w:emit(event, ...)
         for _, frame in ipairs(self.frames) do
             if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end

@@ -1,6 +1,6 @@
 local _, FG = ...
 FG.title = "Forever Grind"
-FG.version = "0.2.0"
+FG.version = "0.4.4"
 
 function FG.Copy(value)
     if type(value) ~= "table" then return value end
@@ -53,13 +53,17 @@ function FG.InitializeDB(global, character)
     global.temporary = type(global.temporary) == "table" and global.temporary or {}
     global.nextID = tonumber(global.nextID) or 1
     global.settings = type(global.settings) == "table" and global.settings or {}
-    local defaults = { auctionator = true, ahCut = 5, maxPriceAge = 7, locked = false,
-        scale = 1, xpText = true, questOverlay = true }
+    if type(global.settings.marketWatch) ~= "boolean" then
+        global.settings.maxPriceAge = math.min(2 / 24, tonumber(global.settings.maxPriceAge) or 2 / 24)
+    end
+    local defaults = { marketWatch = true, priceSource = "Auto", ahCut = 5, maxPriceAge = 2 / 24, locked = false,
+        scale = 1, xpText = true, questOverlay = true, ellesmereFarmControls = true }
     for key, value in pairs(defaults) do
         if type(global.settings[key]) ~= type(value) then global.settings[key] = value end
     end
+    global.settings.interface = nil -- Retire the manual interface preference.
     global.settings.ahCut = math.max(0, math.min(100, global.settings.ahCut))
-    global.settings.maxPriceAge = math.max(0, global.settings.maxPriceAge)
+    global.settings.maxPriceAge = math.max(0, math.min(7, global.settings.maxPriceAge))
     global.settings.scale = math.max(0.6, math.min(2, global.settings.scale))
     if type(character.current) ~= "table" then character.current = nil end
     if character.current then

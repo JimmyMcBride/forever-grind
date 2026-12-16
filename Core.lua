@@ -1,6 +1,6 @@
 local addonName, FG = ...
 local events = CreateFrame("Frame")
-local lootContext, registeredAuctionator
+local lootContext
 local identities, attackers = {}, {}
 local killEventsAvailable = true
 
@@ -52,9 +52,7 @@ local function SnapshotXP()
     return { xp = UnitXP("player"), maximum = UnitXPMax("player"), level = UnitLevel("player") }
 end
 
-local function ItemID(link)
-    return tonumber(link:match("item:(%d+)")) or C_Item.GetItemInfoInstant(link:gsub("^%[", ""):gsub("%]$", ""))
-end
+local ItemID = FG.ItemID
 
 local function ResolveLink(link)
     if link:find("item:", 1, true) then return link end
@@ -62,28 +60,10 @@ local function ResolveLink(link)
     return id and ("item:" .. id) or link
 end
 
-local function FetchQuote(entry)
-    if not FG.db.settings.auctionator or not Auctionator or not Auctionator.API or not Auctionator.API.v1 then return end
-    local api = Auctionator.API.v1
-    if not api.GetAuctionPriceByItemLink or not api.GetAuctionAgeByItemLink then return end
-    local ok, price = pcall(api.GetAuctionPriceByItemLink, "ForeverGrind", entry.link)
-    local ageOK, age = pcall(api.GetAuctionAgeByItemLink, "ForeverGrind", entry.link)
-    if ok and type(price) == "number" and price > 0 then
-        return { price = price, age = ageOK and type(age) == "number" and age or nil, quotedAt = time() }
-    end
-end
-
-function FG.Quote(entry)
-    local quote = FG.Copy(entry.liveQuote)
-    if quote and quote.age and quote.quotedAt then
-        quote.age = quote.age + math.max(0, time() - quote.quotedAt) / 86400
-        quote.quotedAt = time()
-    end
-    return quote
-end
-
 function FG.Totals(record)
-    return FG.Value.Total(record, FG.db.settings, FG.Quote)
+    local source, fallback
+    if not record.closed then source, fallback = FG.PriceSource(FG.db.settings.priceSource) end
+    return FG.Value.Total(record, FG.db.settings, FG.Quote, source, fallback)
 end
 
 local function ReceiptBinding(entry)
@@ -110,15 +90,6 @@ function FG.LoadItem(record, entry)
         -- Unknown receipt binding stays conservative; never recommend a bound copy.
         entry.auctionable = entry.receiptBound == false and (binding == 0 or binding == 2 or binding == 3)
     elseif entry.itemID then C_Item.RequestLoadItemDataByID(entry.itemID) end
-    if not record.closed then entry.liveQuote = FetchQuote(entry) end
-end
-
-function FG.Reprice()
-    local current = FG.character.current
-    if current then
-        for _, entry in pairs(current.items) do entry.liveQuote = FetchQuote(entry) end
-    end
-    FG.Changed()
 end
 
 function FG.Changed()
@@ -192,7 +163,7 @@ function FG.Action(action)
     elseif action == "stop" or action == "save" then
         local record = FG.model:Stop(action == "save", now, epoch, context)
         if record then
-            FG.Value.Freeze(record, FG.db.settings, FG.Quote)
+            FG.Value.Freeze(record, FG.db.settings, FG.Quote, FG.PriceSource(FG.db.settings.priceSource))
             FG.UI.tab = action == "save" and "saved" or "temporary"
             FG.UI.Select(record)
         end
@@ -201,13 +172,6 @@ function FG.Action(action)
     lootContext, identities = nil, {}
     FG.Changed()
     FG.UI.Refresh()
-end
-
-local function RegisterAuctionator()
-    local api = Auctionator and Auctionator.API and Auctionator.API.v1
-    if not registeredAuctionator and api and api.RegisterForDBUpdate then
-        registeredAuctionator = pcall(api.RegisterForDBUpdate, "ForeverGrind", FG.Reprice)
-    end
 end
 
 local function Initialize()
@@ -222,12 +186,13 @@ local function Initialize()
     GroupAttackers()
     if type(GetQuestReward) == "function" then hooksecurefunc("GetQuestReward", function(index) FG.collector:Choice(index) end) end
     FG.UI.Create()
+    FG.WatchPrices(true)
     FG.XPBar:ScanQuests()
-    RegisterAuctionator()
+    FG.XPBar:Refresh()
     for _, record in ipairs(FG.model:Records()) do
         for _, entry in pairs(record.items) do if entry.vendor == nil then FG.LoadItem(record, entry) end end
     end
-    FG.Reprice()
+    FG.Changed()
 end
 
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_LOGOUT", "PLAYER_XP_UPDATE",
@@ -244,8 +209,11 @@ end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" and ... == addonName then Initialize(); return end
     if not FG.collector then return end
-    if event == "ADDON_LOADED" then RegisterAuctionator()
-    elseif event == "PLAYER_LOGOUT" then
+    if event == "PLAYER_LOGIN" or (event == "ADDON_LOADED" and ... == "ForeverMarketWatch") then
+        FG.WatchPrices(true)
+    end
+    if event == "PLAYER_LOGOUT" then
+        FG.WatchPrices(false)
         FG.collector:Boundary()
         if FG.character.mode == "running" then FG.Action("pause") end
     elseif event == "GROUP_ROSTER_UPDATE" or event == "UNIT_PET" then GroupAttackers()

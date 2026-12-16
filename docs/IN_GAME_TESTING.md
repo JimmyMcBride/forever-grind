@@ -2,7 +2,24 @@
 
 Target: Forever **1.60.1.70959**, interface **16001**. Every checkbox below is **pending**. Automated checks are not live-game results. Record date, character/locale, build, other UI addons, steps, actual result, and any Lua/blocked-action warnings when testing.
 
-## Native XP bar
+## Integration checks for 0.4.4
+
+- [ ] Upgrade from a saved Classic preference with EllesmereUI active. Confirm automatic integration without a prompt. Disable EllesmereUI and reload, then enable and reload again. Verify Classic fallback, independent positions, unchanged history and paused progress.
+- [ ] With Market Watch active, search for a looted item, then scan while paused. Verify its live quote, age and source change without reloading. Check an unrelated search, another selected provider and a saved report stay unaffected.
+- [ ] Check the requested and active sources in both settings views and item details. Disable the requested addon, then restore it. Inspect an undated quote and a stale one.
+- [ ] Compare coin plus vendor baseline and after-cut AH estimates. Verify low-demand items contribute vendor value only once. Check unknown demand leaves eligible AH estimates visible with a warning.
+
+## EllesmereUI interface
+
+- [ ] With EllesmereUI’s built-in XP bar set to **Visibility → Never**, reload with EllesmereUI enabled. Check that only the Forever Grind XP bar and its controls appear.
+- [ ] Compare current XP, rested XP, completed-quest overlay, projection tooltip, and running-session ETA. At max level or with XP disabled, verify farm actions and **Log** stay reachable.
+- [ ] With rested XP and a completed quest, check for rose from current XP to the shorter endpoint, then violet for extra rested XP or amber for extra quest XP. At normal and small scales, verify the colors stop at level end and current XP stays readable. Hover for the two amounts, then turn off the quest overlay to see the full-height rested fill.
+- [ ] Collapse and reopen the farm controls using the red minus and green plus signs. Verify equal space above and below the collapsed XP bar. Check that the XP bar stays in place, the farm keeps tracking, and the toggle remains reachable at the level cap. Reload with controls hidden, then reopen them. Verify time to level sits at the left and XP stays centered.
+- [ ] Move the bar with EllesmereUI Unlock Mode and reload. Verify the new position and the mover’s settings link. Disable EllesmereUI, reload and confirm its position is independent.
+- [ ] Start a farm, collect XP and loot, then switch modes. Confirm the same farm is paused with its existing time, items, and route. Resume, verify a single new kill and loot receipt, then save and open that farm in the other mode.
+- [ ] Open the dedicated journal via **Log**. Check that reports, name/notes, route, map controls, and loot work. Disable EllesmereUI and reload to verify Classic fallback with the same history.
+
+## Classic native XP bar
 
 - [ ] Current/required XP and percentage agree with the character; completed-quest rewards, projection, and partial-data details appear in the tooltip without extra quest text on the bar.
 - [ ] Running-session time to level matches XP remaining / active-session XP rate, rounded up to minutes. It hides before a rate exists and while armed/paused/stopped; unturned-in quest rewards do not reduce the ETA. Narrow bars shorten the wording.
@@ -10,6 +27,7 @@ Target: Forever **1.60.1.70959**, interface **16001**. Every checkbox below is *
 - [ ] Resize native bar; narrow text fits; gold projection covers only current-to-projected progress and clips correctly.
 - [ ] Cross a level with ready rewards; level-ready overflow refers to the current requirement only.
 - [ ] Rested region, native animations, mouse behavior, and native tooltip content remain functional.
+- [ ] While the native rested fill is visible, check that the gold quest stripe leaves the lower part of it readable. With no native rested fill visible, check that the quest projection fills the usual height.
 - [ ] Switch to reputation, hide/replace XP bar, and test level cap; strip remains functional and explains unavailable enhancement.
 - [ ] Toggle XP text and projection; native text restores; reload retains settings.
 
@@ -25,13 +43,16 @@ Target: Forever **1.60.1.70959**, interface **16001**. Every checkbox below is *
 - [ ] Pause around loot/XP events; no late callbacks enter a fresh session. Resume includes new gains only.
 - [ ] Logout and reload while running/armed/paused/stopped; unfinished sessions remain paused and inactive observations are rebaselined.
 - [ ] Travel, wait, die, pause, and return after offline time; active rates exclude only armed/paused/offline intervals.
+- [ ] Compare strip/report kills/hour against recorded kills × 3600 / active seconds (30 kills in 10 active minutes = 180/hour). Zero-XP kills count, duplicate notifications do not, downtime lowers the rate, pause/offline time holds it, and Stop/Save freezes it. Reload retains counts/rates; old missing history shows a dash and partial legacy history an asterisk. Check the wider strip and five report metrics for clipping at normal/small UI scales.
 
 ## Valuation and journal
 
-- [ ] Auctionator absent, disabled, no quote, old quote, unknown age, and database update cases explain vendor fallback without errors.
-- [ ] Available quotes use correct link/variant, quantity, 5% cut, age, and upside; never recommend bound items. Test mixed bound/unbound copies and bag update timing.
+- [ ] With a snapshot-only Market Watch on US Normal Alliance, confirm the snapshot age in `/fg settings`. With Auctionator loaded, check that Auto prefers a fresh snapshot and switches to Auctionator if it expires.
+- [ ] Test each available pricing addon alone and several together. Switch Price source in Classic and EllesmereUI, reload to check persistence, and disable the preferred addon to check Auto fallback. With no source or AH estimates off, expect vendor values.
+- [ ] Compare Auctionator scan prices and whole-day ages, TSM and Auctioneer undated estimates, and AHDB, Naowh Forever and Forever Ledger prices and timestamps with their source addons. Check missing and stale item quotes use vendor value.
+- [ ] For an auctionable item, compare the lowest listed unit price in Market Watch with the Forever Grind Loot report. Verify quantity, 5% cut, age, and upside. Test mixed bound/unbound copies and bag update timing.
 - [ ] Request uncached item information; pending quantities resolve against the original session even after stop/new session.
-- [ ] Stop/save, then update AH database/change cut/age; history retains quotes/settings, including originally missing quotes. Unfinished session revalues.
+- [ ] Download a new Market Watch snapshot and reload WoW. Unfinished sessions revalue. Stopped and saved sessions retain their prices and settings, including originally missing quotes.
 - [ ] Manually verify vendor baseline, vendor route, AH proceeds, projected total, and both hourly comparisons against a small known ledger.
 - [ ] Save vs Stop, name/notes edits, sorting, filters, temporary promotion, deletion confirmation, and 21st-entry eviction across reloads.
 - [ ] Compare two characters/realms: shared history, independent unfinished sessions, persistent strip settings.

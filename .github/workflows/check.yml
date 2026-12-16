@@ -1,18 +1,123 @@
-name: Check addon
+name: Check and stage Forever Grind
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Draft a beta for this exact tag from main (vX.Y.Z)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+# Serialize version allocation and publication, including closely spaced merges.
+concurrency:
+  group: ${{ (github.ref == 'refs/heads/main' || github.ref_type == 'tag') && 'addon-releases' || github.run_id }}
+  queue: max
+
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.prepare.outputs.tag }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - name: Install Lua 5.1
         run: sudo apt-get update -qq && sudo apt-get install -y lua5.1
-      - name: Check addon
-        run: python3 tools/check.py
-      - name: Build and verify installable ZIP
-        run: python3 tools/package.py
+      - name: Test and package the release
+        id: prepare
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          test -z "$(git status --porcelain)"
+          tag=""
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            stage=$(mktemp -d)
+            git archive HEAD | tar -x -C "$stage"
+            tag=$(python3 tools/rolling.py "$stage")
+            cd "$stage"
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "$REQUESTED_TAG" ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+            tag="$REQUESTED_TAG"
+          fi
+          args=()
+          if [[ -n "$tag" ]]; then args=(--tag "$tag"); fi
+          python3 tools/check.py
+          python3 tools/package.py --smoke "${args[@]}"
+          if [[ "$PWD" != "$GITHUB_WORKSPACE" ]]; then
+            mv dist "$GITHUB_WORKSPACE/"
+            cd "$GITHUB_WORKSPACE"
+          fi
+          git diff --exit-code
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ForeverGrind
+          path: |
+            dist/ForeverGrind-*.zip
+            dist/ForeverGrind-*.zip.sha256
+            dist/release.json
+          if-no-files-found: error
+
+  release:
+    needs: check
+    if: needs.check.outputs.tag != '' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - name: Publish main preview or prepare manual draft
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name ForeverGrind
+          zip="ForeverGrind-${TAG#v}.zip"
+          sha256sum -c "$zip.sha256"
+          jq -e --arg zip "$zip" --arg version "${TAG#v}" '
+            .releases == [{name: "Forever Grind", version: $version, filename: $zip, nolib: false,
+                           metadata: [{flavor: "forever", interface: 16001}]}]
+          ' release.json
+          set -o pipefail
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" |
+            jq -e --arg tag "$TAG" '
+              def version: select(test("^v[0-9]+[.][0-9]+[.][0-9]+$")) | .[1:] | split(".") | map(tonumber);
+              ($tag | version) as $candidate |
+              length > 0 and all(.[][] | select(.draft == false) | .tag_name | version; . < $candidate)
+            ' || { echo "Cannot confirm $TAG is newer than every published version" >&2; exit 1; }
+          mode=(--draft)
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            mode=()
+            git_url="repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main"
+            status=$(gh api "$git_url" --jq .status)
+            [[ "$status" == identical || "$status" == ahead ]]
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          fi
+          cat > notes.md <<NOTES
+          WoW Forever 1.60.1 (interface 16001). This is a rolling beta built from $GITHUB_SHA.
+          In WowUp select Forever, then Get Addons → Install from URL and paste https://github.com/$GITHUB_REPOSITORY.
+          For manual installation, download $zip and verify the SHA-256 sidecar. Skip the source archives.
+          Back up the addon and its saved variables before updating. Auction estimates are optional. Vendor values work independently.
+          [Setup and recovery](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/SUPPORT.md) · [Report an issue](https://github.com/$GITHUB_REPOSITORY/issues)
+          NOTES
+          gh release create "$TAG" --target "$GITHUB_SHA" "${mode[@]}" --prerelease --latest=false \
+            --title "Forever Grind ${TAG#v} beta" --notes-file notes.md \
+            "$zip" "$zip.sha256" release.json

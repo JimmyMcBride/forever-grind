@@ -66,21 +66,29 @@ function Report:Overview(record, t)
     self:Label("earningsHeading", "ESTIMATED EARNINGS", 440, 0, 410, 13)
     for index, row in ipairs({
         { "coin", "Looted coin", record.coin.loot }, { "questGold", "+ Quest gold", record.coin.quest },
-        { "vendor", "+ Vendor-route items", t.vendor }, { "ah", "+ AH proceeds after cut", t.ah },
+        { "vendor", "+ Vendor-route items", t.vendor }, { "ah", "+ Estimated AH after cut", t.ah },
     }) do self:Row(row[1], row[2], FG.Money(row[3]), 440, 30 + (index - 1) * 28, GOLD) end
     self:Row("projected", "= Projected total", FG.Money(t.projected), 440, 154, GOLD)
     self:Label("baselineHeading", "VENDOR-ONLY COMPARISON", 440, 212, 410, 13)
     self:Row("baseline", "All items at vendor value", FG.Money(t.baseline), 440, 242)
-    self:Row("vendorHour", "Baseline / hour (with coin)", FG.Money(t.vendorHour), 440, 270)
-    local _, bottom = self:Label("baselineNote", "Alternative to AH estimates, not additional income. Baseline/hour includes looted coin and quest gold.", 440, 304, 410, 11, MUTED)
+    self:Row("floor", "Coin + all vendor items", FG.Money(t.floor), 440, 270)
+    self:Row("vendorHour", "Baseline / hour", FG.Money(t.vendorHour), 440, 298)
+    local _, bottom = self:Label("baselineNote", "The baseline is a comparison, not additional income.", 440, 330, 410, 11, MUTED)
     local notices = {}
+    if t.lowDemand > 0 then
+        notices[#notices + 1] = "Low demand: " .. t.lowDemand .. " units counted at vendor value (" .. FG.Money(t.lowDemandVendor) .. ")."
+    end
+    if t.unknownDemand > 0 then notices[#notices + 1] = t.unknownDemand .. " AH units have no recent demand data." end
+    if t.unknownAge > 0 then notices[#notices + 1] = t.unknownAge .. " AH units use undated prices." end
+    if t.kills == nil then notices[#notices + 1] = "Kill history was not recorded for this session."
+    elseif t.killsPartial then notices[#notices + 1] = "* Kill history is partial; earlier kills were not recorded. Kills/hour uses the full active duration." end
     if t.pending > 0 then notices[#notices + 1] = t.pending .. " item(s) await valuation; totals are incomplete." end
     for _, warning in pairs(record.warnings) do notices[#notices + 1] = warning end
     table.sort(notices)
     self:Label("noticeHeading", "DATA STATUS", 0, 304, 410, 13)
     local _, noticeBottom = self:Label("notice", #notices > 0 and table.concat(notices, "\n\n") or "No pending valuations or capture warnings.", 0, 334, 410, 12, #notices > 0 and GOLD or MUTED)
     local y = math.max(bottom, noticeBottom) + 28
-    local _, last = self:Label("estimateNote", "Estimated values use cached prices. Expenses, deposits, failed listings, and actual sale outcomes are excluded.", 0, y, 850, 11, MUTED)
+    local _, last = self:Label("estimateNote", "AH estimates assume every recommended item sells. Actual sales are uncertain. Expenses, deposits and failed listings are excluded.", 0, y, 850, 11, MUTED)
     return last + 20
 end
 
@@ -91,6 +99,8 @@ function Report:SessionDetails(record)
     self:Row("started", "Started", date("%Y-%m-%d %H:%M", record.startedAt), 0, 32)
     self:Row("ended", "Ended", record.endedAt and date("%Y-%m-%d %H:%M", record.endedAt) or "Not stopped", 440, 32)
     self:Row("levels", "Levels", record.levelStart .. " → " .. record.levelEnd, 0, 62, BLUE)
+    local t = self.totals
+    self:Row("kills", "Recorded kills", t.kills and (tostring(t.kills) .. (t.killsPartial and "*" or "")) or "Not recorded", 0, 90)
     self:Row("active", "Active duration", FG.Duration(record.active), 440, 62)
     self:Row("paused", "Paused / offline duration", FG.Duration(paused), 440, 90)
     self:Label("locationsHeading", "LOCATIONS", 0, 138, 850, 13)
@@ -107,10 +117,12 @@ function Report:SessionDetails(record)
     local _, last = self:Label("notes", record.notes and record.notes ~= "" and record.notes or "No notes yet. Use the editor below to add notes.", 0, y + 28, 850, 12)
     y = last + 30
     self:Label("pricingHeading", "PRICING ASSUMPTIONS", 0, y, 850, 13)
-    self:Row("integration", "Auctionator setting", pricing.auctionator and "Enabled" or "Disabled", 0, y + 32)
+    self:Row("requested", "Requested source", t.requestedSource or "Not recorded", 0, y + 32)
+    self:Row("integration", "Active source", t.priceSource or "Not recorded", 0, y + 60)
     self:Row("cut", "Estimated AH cut", string.format("%.1f%%", pricing.ahCut), 440, y + 32)
-    self:Row("age", "Maximum quote age", string.format("%.1f days", pricing.maxPriceAge), 0, y + 60)
-    local _, priceBottom = self:Label("frozen", record.closed and "Quotes and pricing settings frozen at stop. Missing metadata may still resolve." or "Unfinished estimates refresh with cached Auctionator data. Missing or stale quotes use vendor fallback.", 0, y + 94, 850, 11, MUTED)
+    self:Row("age", "Maximum quote age", FG.Value.Undated(t.priceSource) and "Age unavailable" or FG.Value.QuoteAge(pricing.maxPriceAge), 440, y + 60)
+    local note = record.closed and "Quotes and pricing settings frozen at stop. Missing metadata may still resolve." or "Age limits apply only to dated prices."
+    local _, priceBottom = self:Label("frozen", t.fallback and (t.fallback .. "\n" .. note) or note, 0, y + 94, 850, 11, MUTED)
     y = priceBottom + 30
     self:Label("zonesHeading", "ACTIVE TIME BY ZONE", 0, y, 850, 13)
     y = y + 32
@@ -138,7 +150,25 @@ function Report:ItemDetails(row)
     y = text("vendor", "Vendor total: " .. (value.vendor and FG.Money(value.vendor) or "Pending"), y)
     y = text("proceeds", "Estimated AH proceeds: " .. FG.Money(value.ah or 0), y, GOLD)
     y = text("advantage", "Advantage over vendor: " .. FG.Money(value.upside or 0), y, GOLD)
-    y = text("quote", quote and ("Quote per item: " .. FG.Money(quote.price) .. "\nQuote age: " .. (quote.age and string.format("%.1f days", quote.age) or "Unknown")) or "No cached AH quote.", y, MUTED)
+    local t = self.totals
+    local provider = quote and quote.source or t.priceSource
+    y = text("provider", "Requested: " .. (t.requestedSource or "Not recorded") .. "\nActive: " .. (provider or "Not recorded"), y)
+    if row.fallback and row.fallback ~= value.reason then y = text("fallback", row.fallback, y, MUTED) end
+    local detail = "No cached AH quote."
+    if quote and quote.price then
+        detail = "Quote per item: " .. FG.Money(quote.price)
+        if quote.observation then detail = detail .. " (" .. quote.observation .. ")" end
+        detail = detail .. "\nQuote age: " .. FG.Value.QuoteAge(quote.age)
+        if not quote.age and FG.Value.Undated(provider) then detail = detail .. ". The provider supplies no age, so the limit cannot apply." end
+    elseif quote and quote.age then
+        detail = "Last observation: " .. FG.Value.QuoteAge(quote.age) .. " ago"
+    end
+    y = text("quote", detail, y, MUTED)
+    if value.demand then
+        local demand = value.demand == "Unknown" and "No recent sales data. Demand is unknown."
+            or ("Demand: " .. value.demand .. " · Estimated sales in 24h: " .. quote.sales24h)
+        y = text("demand", demand, y, MUTED)
+    end
     return y
 end
 
@@ -209,10 +239,10 @@ function Report:SetTab(tab)
     self:Refresh()
 end
 
-function Report:Refresh()
+function Report:Refresh(totals)
     local record = self.ui.selected
     if not record then return end
-    local t = FG.Totals(record)
+    local t = totals or FG.Totals(record)
     local offset = self.pendingScroll or self.scroll:GetVerticalScroll()
     local itemOffset = self.itemScroll:GetVerticalScroll()
     self.pendingScroll = nil
@@ -225,6 +255,7 @@ function Report:Refresh()
     self.status:SetTextColor(unpack(status == "Running" and BLUE or (status == "Unsaved" or status == "Paused") and GOLD or WHITE))
     self.metrics.xpHour:SetText(FG.Short(t.xpHour))
     self.metrics.goldHour:SetText(FG.Money(t.goldHour))
+    self.metrics.killsHour:SetText(t.killsHour and (string.format("%.1f", t.killsHour) .. (t.killsPartial and "*" or "")) or "—")
     self.metrics.active:SetText(FG.Duration(record.active))
     self.metrics.xp:SetText(tostring(t.xp))
     for key, button in pairs(self.tabs) do button:SetEnabled(key ~= self.tab) end
@@ -262,10 +293,10 @@ function Report.Create(ui)
     self.location = Text(frame, "", 20, -122, 880, 12); self.location:SetWordWrap(false)
     self.status = Text(frame, "", 740, -80, 165, 13); self.status:SetJustifyH("RIGHT")
     for index, metric in ipairs({ { "xpHour", "XP / HOUR", BLUE }, { "goldHour", "ESTIMATED GOLD / HOUR", GOLD },
-        { "active", "ACTIVE TIME", WHITE }, { "xp", "TOTAL XP", BLUE } }) do
-        local x = 20 + (index - 1) * 222
-        Text(frame, metric[2], x, -164, 212, 10):SetTextColor(unpack(MUTED))
-        local value = Text(frame, "", x, -184, 212, metric[1] == "goldHour" and 16 or 20)
+        { "killsHour", "KILLS / HOUR", WHITE }, { "active", "ACTIVE TIME", WHITE }, { "xp", "TOTAL XP", BLUE } }) do
+        local x = 20 + (index - 1) * 178
+        Text(frame, metric[2], x, -164, 168, 10):SetTextColor(unpack(MUTED))
+        local value = Text(frame, "", x, -184, 168, metric[1] == "goldHour" and 16 or 20)
         value:SetTextColor(unpack(metric[3])); value:SetWordWrap(false)
         self.metrics[metric[1]] = value
     end

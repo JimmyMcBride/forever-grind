@@ -1,0 +1,13 @@
+name: Beta feedback
+description: Share a setup difficulty or feature suggestion
+body:
+  - type: markdown
+    attributes:
+      value: Feedback is public. Omit personal data, private files and unredacted screenshots.
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What were you trying to do?
+      description: Tell us what worked, where you got stuck and what would improve it.
+    validations:
+      required: true

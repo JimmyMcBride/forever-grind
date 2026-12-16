@@ -10,7 +10,7 @@ end
 
 test("fresh settings arm automatically; stopped state survives reload", function()
     local w = H.world()
-    eq(w.character.mode, "armed"); eq(w.db.settings.ahCut, 5); eq(w.db.settings.maxPriceAge, 7)
+    eq(w.character.mode, "armed"); eq(w.db.settings.ahCut, 5); eq(w.db.settings.maxPriceAge, 2 / 24)
     w.model:Stop(false, w.now, w.epoch, w.context)
     eq(#w.db.temporary, 0)
     eq(H.world(w.db, w.character).character.mode, "stopped")
@@ -191,7 +191,7 @@ end)
 test("valuation separates baseline, vendor route, AH proceeds and coin", function()
     local w = H.world(); local r = w:start(); r.active = 3600
     r.items = { a = { link = "item:1", quantity = 10, source = "loot", vendor = 100, auctionable = true,
-        liveQuote = { price = 1000, age = 1 } }, b = { link = "item:2", quantity = 4, source = "quest", vendor = 50, auctionable = false } }
+        liveQuote = { price = 1000, age = 1 / 24 } }, b = { link = "item:2", quantity = 4, source = "quest", vendor = 50, auctionable = false } }
     r.coin = { loot = 80, quest = 20 }
     local t = w.FG.Value.Total(r, w.db.settings, function(e) return e.liveQuote end)
     eq(t.baseline, 1200); eq(t.vendor, 200); eq(t.ah, 9500); eq(t.projected, 9800)
@@ -201,18 +201,18 @@ end)
 test("bound items, stale/absent quotes, unknown age, and ties use vendor route", function()
     local w = H.world(); local V = w.FG.Value
     local entry = { quantity = 2, vendor = 95, auctionable = true }
-    eq(V.Item(entry, w.db.settings, { price = 100, age = 1 }).route, "vendor")
-    eq(V.Item(entry, w.db.settings, { price = 1000, age = 8 }).route, "vendor")
+    eq(V.Item(entry, w.db.settings, { price = 100, age = 1 / 24 }).route, "vendor")
+    eq(V.Item(entry, w.db.settings, { price = 1000, age = 3 / 24 }).route, "vendor")
     eq(V.Item(entry, w.db.settings, { price = 1000 }).route, "vendor")
     eq(V.Item(entry, w.db.settings, nil).route, "vendor")
-    entry.auctionable = false; eq(V.Item(entry, w.db.settings, { price = 1000, age = 1 }).route, "vendor")
+    entry.auctionable = false; eq(V.Item(entry, w.db.settings, { price = 1000, age = 1 / 24 }).route, "vendor")
     entry.vendor = nil; eq(V.Item(entry, w.db.settings, nil).pending, 2)
 end)
 
 test("integration off uses vendor values; successful AH sale never adds baseline twice", function()
     local w = H.world(); local r = w:start()
     r.items.a = { link = "item:1", quantity = 1, source = "loot", vendor = 100, auctionable = true }
-    w.db.settings.auctionator = false
+    w.db.settings.marketWatch = false
     local t = w.FG.Value.Total(r, w.db.settings, function() return { price = 1000, age = 0 } end)
     eq(t.projected, 100); eq(t.ah, 0)
 end)
@@ -227,7 +227,7 @@ end)
 
 test("late metadata completes frozen estimates without mutating new run", function()
     local w = H.world(); local r = w:start()
-    r.items.a = { link = "item:1", quantity = 2, source = "loot", liveQuote = { price = 100, age = 1 } }
+    r.items.a = { link = "item:1", quantity = 2, source = "loot", liveQuote = { price = 100, age = 1 / 24 } }
     w:stop(false); w.model:Play(w.now, w.epoch, w.context.location); local nextRun = w:start()
     r.items.a.vendor, r.items.a.auctionable = 10, true
     local t = w.FG.Value.Total(r, w.db.settings, function() error("Fetched later price") end)
@@ -250,9 +250,24 @@ end)
 test("native addon boots with compact controls, native settings and slash command", function()
     local w = H.native()
     eq(w.FG.character.mode, "armed"); eq(w.env.SLASH_FOREVERGRIND1, "/fg")
-    eq(w.FG.UI.strip:GetWidth(), 572); eq(w.FG.UI.save.enabled, false)
+    eq(w.FG.UI.strip:GetWidth(), 682); eq(w.FG.UI.save.enabled, false)
     w.env.SlashCmdList.FOREVERGRIND("settings"); eq(w.opened, 42)
     w.env.SlashCmdList.FOREVERGRIND(""); eq(w.FG.UI.journal:IsShown(), true)
+end)
+
+test("support diagnostics omit player data and never change the farm", function()
+    local w = H.native()
+    w.env.GetBuildInfo = function() return "1.60.1", "71309", "date", 16001 end
+    local run = w:start()
+    run.name, run.notes = "secret-name", "secret-notes"
+    w.FG.db.settings.priceSource = "secret-unavailable-provider"
+    w.env.SlashCmdList.FOREVERGRIND(" DIAGNOSTICS ")
+    eq(w.message, "Forever Grind " .. w.FG.version .. " | build 71309 | interface 16001 | Classic | running | pricing Vendor (Manual) | data 2/2")
+    eq(w.FG.character.current, run)
+    eq(w.FG.character.mode, "running")
+    w.FG.db.settings.marketWatch = false
+    w.env.SlashCmdList.FOREVERGRIND("diagnostics")
+    assert(w.message:find("pricing Off", 1, true))
 end)
 
 test("native first kill, play/pause/stop/save controls and shared journal work", function()
@@ -305,6 +320,28 @@ test("native XP attachment resizes overlay, preserves rested region and restores
     eq(w.bar.OverlayFrame.Text:GetText(), "Native XP"); eq(w.bar.OverlayFrame.Text:IsShown(), false)
 end)
 
+test("Classic draws a quest stripe when native rested XP is visible", function()
+    local w = H.native()
+    w.bar.StatusBar:SetHeight(12)
+    local X = w.FG.XPBar
+    local native = w.bar.ExhaustionLevelFillBar
+    native:SetWidth(250)
+    w.rested, X.questXP = 300, 75
+    X:Refresh()
+    local overlay = X.attached[w.bar].fill
+    near(overlay:GetWidth(), 37.5)
+    near(overlay.points.TOPLEFT[5], 0); near(overlay.points.BOTTOMLEFT[5], 8)
+    eq(native:IsShown(), true); eq(native:GetWidth(), 250); eq(native.point, nil)
+    native:Hide()
+    X:Refresh()
+    near(overlay.points.BOTTOMLEFT[5], 0)
+    eq(native:IsShown(), false)
+    native:Show()
+    w.rested = nil
+    X:Refresh()
+    near(overlay.points.BOTTOMLEFT[5], 0)
+end)
+
 test("quest data requests show partial projection and resolve independently of session", function()
     local w = H.native(); w.quests = { { id = 9, complete = true, known = false, xp = 500 } }
     w:emit("QUEST_LOG_UPDATE"); eq(w.FG.XPBar.missing, 1); eq(w.requests.quest9, true)
@@ -317,24 +354,152 @@ test("reputation switching and hidden XP bars never get forced shown", function(
     eq(w.bar.shown, false); assert(w.FG.XPBar.status:find("unavailable")); eq(w.FG.UI.strip:IsShown(), true)
 end)
 
-test("Auctionator absent falls back and scan updates reprice only unfinished records", function()
-    local w = H.native({ auctionator = true }); local r = w:start()
-    w.quotes["item:1"] = { price = 100, age = 1 }
+test("Market Watch snapshot prices unfinished loot after reload and freezes closed records", function()
+    local w = H.native(); local r = w:start()
+    w:setMarketQuote(100, 1)
     w:chat("CHAT_MSG_LOOT", "You receive loot: item:1x2.", 20); w:advance(0.1)
     eq(w.FG.Totals(r).ah, 190)
-    w.FG.Action("stop"); w.quotes["item:1"] = { price = 10000, age = 0 }; w.priceUpdate()
+    w:setMarketQuote(200)
+    local loaded = H.native({ db = w.FG.db, character = w.FG.character, snapshot = w.env.FMWData })
+    eq(loaded.FG.character.mode, "paused")
+    eq(loaded.FG.Totals(loaded.FG.character.current).ah, 380)
+    loaded.FG.Action("stop")
+    loaded:setMarketQuote(10000)
+    eq(loaded.FG.Totals(r).ah, 380)
+end)
+
+local function auctionator(price, age)
+    return { API = { v1 = {
+        GetAuctionPriceByItemLink = function(caller, link)
+            if caller == "ForeverGrind" and link == "item:1" then return price end
+        end,
+        GetAuctionAgeByItemLink = function() return age end,
+    } } }
+end
+
+test("Auto uses Auctionator alone and protects against stale, missing and failed lookups", function()
+    local w = H.native({ auctionator = auctionator(200, 0) })
+    local r = w:start()
+    w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 21); w:advance(0.1)
     eq(w.FG.Totals(r).ah, 190)
-    local noAPI = H.native(); local r2 = noAPI:start()
-    noAPI:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 21); noAPI:advance(0.1)
-    eq(noAPI.FG.Totals(r2).projected, 10)
+    w.env.Auctionator = auctionator(200, 1)
+    eq(w.FG.Totals(r).vendor, 10)
+    w.env.Auctionator = auctionator(200, nil)
+    eq(w.FG.Totals(r).vendor, 10)
+    assert(w.FG.Totals(r).rows[1].value.reason:find("Unknown quote age", 1, true))
+    w.env.Auctionator.API.v1.GetAuctionPriceByItemLink = function() error("DB not ready") end
+    eq(w.FG.Totals(r).vendor, 10)
+end)
+
+test("Auto prioritizes fresh snapshots and Classic selection persists and freezes", function()
+    local w = H.native({ auctionator = auctionator(200, 0) })
+    local r = w:start()
+    w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 21); w:advance(0.1)
+    w:setMarketQuote(100)
+    eq(w.FG.Totals(r).ah, 95)
+    w:setMarketQuote(100, 2.5)
+    eq(w.FG.Totals(r).ah, 190)
+    local click = w.FG.UI.priceSource.scripts.OnClick
+    click()
+    eq(w.FG.db.settings.priceSource, "Forever Market Watch")
+    eq(w.FG.Totals(r).vendor, 10)
+    click()
+    w:setMarketQuote(100)
+    eq(w.FG.Totals(r).ah, 190)
+    local loaded = H.native({ db = w.FG.db, character = w.FG.character, snapshot = w.env.FMWData,
+        auctionator = auctionator(200, 0) })
+    eq(loaded.FG.db.settings.priceSource, "Auctionator")
+    loaded.env.Auctionator = nil
+    eq(loaded.FG.Totals(r).ah, 95)
+    loaded.env.Auctionator = auctionator(200, 0)
+    loaded.FG.Action("stop")
+    loaded.FG.SetPriceSource("Auto")
+    eq(r.pricing.priceSource, "Auctionator")
+    eq(loaded.FG.Totals(r).ah, 190)
+end)
+
+test("TSM and Auctioneer supply undated estimates and respect explicit choice and disable", function()
+    local w = H.native()
+    local r = w:start()
+    w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 21); w:advance(0.1)
+    w.env.AucAdvanced = { API = { GetMarketValue = function(link) if link == "item:1" then return 300, 7 end end } }
+    eq(w.FG.Totals(r).ah, 285)
+    w.env.TSM_API = { GetCustomPriceValue = function(source, key)
+        if source == "first(DBMinBuyout, DBMarket)" and key == "i:1" then return 400 end
+    end }
+    eq(w.FG.Totals(r).ah, 380)
+    eq(w.FG.Totals(r).rows[1].quote.age, nil)
+    w.env.Auctionator = auctionator(200, 0)
+    eq(w.FG.Totals(r).ah, 190)
+    w.FG.SetPriceSource("Auctioneer")
+    eq(w.FG.Totals(r).ah, 285)
+    w.FG.db.settings.marketWatch = false
+    eq(w.FG.Totals(r).vendor, 10)
+    w.FG.db.settings.marketWatch = true
+    w.FG.Action("stop")
+    w.env.AucAdvanced = nil
+    eq(w.FG.Totals(r).ah, 285)
+end)
+
+test("AHDB, Naowh Forever and Forever Ledger use their observation timestamps", function()
+    local w = H.native()
+    local r = w:start()
+    w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 21); w:advance(0.1)
+    local at = w.epoch
+    local sources = {
+        { "AHDB", "AuctionDB", {
+            ViewHouse = function() return "house" end,
+            LastPrice = function(_, id, house) if id == 1 and house == "house" then return { at, 200 } end end,
+        } },
+        { "Naowh Forever", "NaowhForever", { AuctionPrice = function(id) if id == 1 then return 200, at end end } },
+        { "Forever Ledger", "ForeverLedgerAPI", { version = 1,
+            GetPrice = function(id) if id == 1 then return 200, nil, nil, at end end } },
+    }
+    for _, provider in ipairs(sources) do
+        w.env[provider[2]] = provider[3]
+        at = w.epoch - 3600
+        eq(w.FG.PriceSource("Auto"), provider[1])
+        eq(w.FG.Totals(r).ah, 190)
+        at = w.epoch - 9000
+        eq(w.FG.Totals(r).vendor, 10)
+        at = nil
+        eq(w.FG.Totals(r).vendor, 10)
+        w.env[provider[2]] = nil
+    end
+end)
+
+test("missing or incompatible market snapshots without another provider use vendor value", function()
+    local w = H.native()
+    local r = w:start()
+    w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 21); w:advance(0.1)
+    eq(w.FG.Totals(r).projected, 10)
+    w:setMarketQuote(100, -1); eq(w.FG.Totals(r).projected, 10)
+    w:setMarketQuote(100); w.env.FMWData.snapshot = 0; eq(w.FG.Totals(r).projected, 10)
+    w:setMarketQuote(100); w.env.FMWData.items[1] = nil; eq(w.FG.Totals(r).projected, 10)
+    w:setMarketQuote(100); w.env.FMWData.market = "US Normal Horde"; eq(w.FG.Totals(r).projected, 10)
+    w:setMarketQuote(100); w.faction = "Horde"; eq(w.FG.Totals(r).projected, 10)
+end)
+
+test("upgrade enables Market Watch while preserving legacy closed valuation", function()
+    local legacy = H.world({ settings = { marketWatch = true, ahCut = 3, maxPriceAge = 7 } })
+    local saved = legacy:start()
+    saved.items.a = { link = "item:1", quantity = 1, source = "loot", vendor = 10, auctionable = true,
+        liveQuote = { price = 100, age = 1 } }
+    legacy:stop(true)
+    saved.pricing = { auctionator = true, ahCut = 3, maxPriceAge = 7 }
+    legacy.db.settings = { auctionator = false, ahCut = 3, maxPriceAge = 7 }
+    local w = H.native({ db = legacy.db }); w:setMarketQuote(500)
+    eq(w.FG.db.settings.marketWatch, true); eq(w.FG.db.settings.maxPriceAge, 2 / 24)
+    eq(w.FG.db.settings.ahCut, 3); eq(w.FG.Totals(saved).ah, 97)
+    eq(saved.pricing.auctionator, true); eq(saved.pricing.maxPriceAge, 7)
 end)
 
 test("metadata callback after stop retains captured quote and correct session ownership", function()
-    local w = H.native({ auctionator = true }); w.items[1] = nil; w.quotes["item:1"] = { price = 100, age = 1 }
+    local w = H.native(); w.items[1] = nil; w:setMarketQuote(100, 1)
     local r = w:start(); w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 22); w:advance(0.1)
     eq(w.FG.Totals(r).pending, 1); w.FG.Action("stop")
     w.FG.Action("play"); local nextRun = w:start()
-    w.items[1] = { vendor = 10, binding = 0 }; w.quotes["item:1"] = { price = 10000, age = 0 }
+    w.items[1] = { vendor = 10, binding = 0 }; w:setMarketQuote(10000)
     w:emit("GET_ITEM_INFO_RECEIVED", 1, true)
     eq(w.FG.Totals(r).projected, 95); eq(next(nextRun.items), nil)
 end)
@@ -374,7 +539,7 @@ test("expired corpse evidence cannot start on unrelated later loot", function()
 end)
 
 test("bag update resolves receipt binding without continuous bag scanning", function()
-    local w = H.native({ auctionator = true }); w.bags = {}; w.quotes["item:1"] = { price = 100, age = 1 }
+    local w = H.native(); w.bags = {}; w:setMarketQuote(100, 1)
     local r = w:start(); w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 94); w:advance(0.1)
     eq(w.FG.Totals(r).ah, 0)
     w.bags = { { itemID = 1, isBound = false } }; w:emit("BAG_UPDATE_DELAYED")
@@ -382,9 +547,9 @@ test("bag update resolves receipt binding without continuous bag scanning", func
 end)
 
 test("mixed bound and unbound copies use conservative vendor fallback", function()
-    local w = H.native({ auctionator = true })
+    local w = H.native()
     w.bags = { { itemID = 1, isBound = true }, { itemID = 1, isBound = false } }
-    w.quotes["item:1"] = { price = 100, age = 1 }
+    w:setMarketQuote(100, 1)
     local r = w:start(); w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 95); w:advance(0.1)
     local t = w.FG.Totals(r)
     eq(t.ah, 0); assert(t.rows[1].value.reason:find("unknown"))
@@ -432,16 +597,17 @@ test("temporary journal promotion and captured deletion target retain integrity"
     eq(#w.FG.db.saved, 0)
 end)
 
-test("cached quote ages while unfinished and freezes its age at closing", function()
-    local w = H.native({ auctionator = true })
+test("Market Watch quote expires while unfinished and freezes its age at closing", function()
+    local w = H.native()
     w.bags = { { itemID = 1, isBound = false } }
-    w.quotes["item:1"] = { price = 100, age = 6 }
+    w:setMarketQuote(100, 1.5)
     local r = w:start(); w:chat("CHAT_MSG_LOOT", "You receive loot: item:1.", 96); w:advance(0.1)
     eq(w.FG.Totals(r).ah, 95)
-    w.epoch = w.epoch + 172800
+    w.epoch = w.epoch + 3600
     eq(w.FG.Totals(r).ah, 0)
     w.FG.Action("stop")
     local age = r.items["item:1:loot"].quote.age
+    near(age, 2.5 / 24)
     w.epoch = w.epoch + 86400
     eq(r.items["item:1:loot"].quote.age, age)
 end)
@@ -493,7 +659,12 @@ test("full-width report navigation retains history filters sorting and page", fu
     U.filters.character:SetText("Tester"); U.filters.realm:SetText("Realm")
     U.filters.location:SetText("Forest"); U.filters.minimum:SetText("9"); U.filters.maximum:SetText("11")
     U.sort, U.descending, U.page = "goldHour", false, 2
-    U.RefreshJournal(); U.rows[1].scripts.OnClick()
+    local original, count = w.FG.Totals, 0
+    w.FG.Totals = function(record) count = count + 1; return original(record) end
+    U.RefreshJournal()
+    eq(count, #w.FG.db.saved)
+    w.FG.Totals = original
+    U.rows[1].scripts.OnClick()
     eq(U.reportVisible, true); eq(U.listFrame:IsShown(), false); eq(U.report.frame:IsShown(), true)
     eq(U.report.tab, "overview"); U.report.back.scripts.OnClick()
     eq(U.reportVisible, false); eq(U.listFrame:IsShown(), true); eq(U.page, 2)
@@ -504,10 +675,10 @@ end)
 
 test("report overview separates additive estimates from vendor comparison", function()
     local w = H.native(); local r = w:start(); r.active = 3600
+    w:setMarketQuote(100)
     r.xp.quest, r.xp.other = 200, 300; r.coin.loot, r.coin.quest = 100, 200
     r.items = {
-        ah = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true,
-            liveQuote = { price = 100, age = 1 } },
+        ah = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true },
         vendor = { link = "item:2", source = "quest", quantity = 3, vendor = 50, auctionable = false },
     }
     local U = w.FG.UI; U.OpenJournal(); local R = U.report
@@ -516,6 +687,8 @@ test("report overview separates additive estimates from vendor comparison", func
     eq(R.labels.coin:GetText(), w.FG.Money(100)); eq(R.labels.questGold:GetText(), w.FG.Money(200))
     eq(R.labels.vendor:GetText(), w.FG.Money(150)); eq(R.labels.ah:GetText(), w.FG.Money(190))
     eq(R.labels.projected:GetText(), w.FG.Money(640)); eq(R.labels.baseline:GetText(), w.FG.Money(170))
+    eq(R.labels.floor:GetText(), w.FG.Money(470))
+    assert(R.labels.notice:GetText():find("2 AH units have no recent demand data", 1, true))
     eq(R.labels.vendorHour:GetText(), w.FG.Money(470))
     assert(R.labels.baselineNote:GetText():find("not additional income", 1, true))
     eq(R.labels.xpcombat:GetText(), "100"); eq(R.labels.xpquest:GetText(), "200"); eq(R.labels.xpother:GetText(), "300")
@@ -538,15 +711,15 @@ end)
 
 test("loot report rows sort by advantage and reveal independent item details", function()
     local w = H.native(); local r = w:start()
-    r.items = { first = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true,
-        liveQuote = { price = 100, age = 2 } },
+    w:setMarketQuote(100, 1.5)
+    r.items = { first = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true },
         second = { link = "item:2", source = "gathering", quantity = 3, vendor = 20, auctionable = false } }
     w.FG.UI.OpenJournal(); local R = w.FG.UI.report; R:SetTab("loot")
     eq(R.lootRows[1].row.entry.link, "item:1"); eq(R.labels.loot1Upside:GetText(), "+0g 01s 70c")
     R.lootRows[1].scripts.OnClick()
     eq(R.item, r.items.first); eq(R.itemLabels.reason:GetText(), R.lootRows[1].row.value.reason)
     eq(R.lootRows[1].selection:IsShown(), true)
-    assert(R.itemLabels.quote:GetText():find("2.0 days", 1, true))
+    assert(R.itemLabels.quote:GetText():find("1.5 hours", 1, true))
     assert(R.itemLabels.source:GetText():find("quantity 2", 1, true))
     R.lootRows[1].scripts.OnEnter(R.lootRows[1]); eq(w.env.GameTooltip.link, "item:1")
     R.lootRows[2].scripts.OnClick()
@@ -610,8 +783,8 @@ end)
 
 test("closed report retains frozen quotes after settings change and selection changes", function()
     local w = H.native(); local r = w:start()
-    r.items = { a = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true,
-        liveQuote = { price = 100, age = 2 } } }
+    w:setMarketQuote(100)
+    r.items = { a = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true } }
     w.FG.Action("save"); w.FG.db.settings.ahCut = 90
     w.FG.UI.OpenJournal(); w.FG.UI.Select(r); w.FG.UI.RefreshJournal(); local R = w.FG.UI.report
     eq(R.labels.ah:GetText(), w.FG.Money(190)); R:SetTab("details"); eq(R.labels.cut:GetText(), "5.0%")
@@ -621,7 +794,32 @@ test("closed report retains frozen quotes after settings change and selection ch
     eq(w.FG.UI.selected, other); eq(w.FG.UI.reportVisible, true)
 end)
 
+test("settings and item reports distinguish requested and active sources across stop", function()
+    local w = H.native()
+    local FG, U = w.FG, w.FG.UI
+    local r = w:start()
+    w:setMarketQuote(100)
+    r.items = { a = { link = "item:1", source = "loot", quantity = 2, vendor = 10, auctionable = true } }
+    FG.SetPriceSource("TradeSkillMaster")
+    assert(U.settingsStatus:GetText():find("Requested: TradeSkillMaster", 1, true))
+    assert(U.settingsStatus:GetText():find("Active: Forever Market Watch", 1, true))
+    FG.Action("save")
+    FG.SetPriceSource("Auto")
+    U.OpenJournal(); U.Select(r); U.RefreshJournal()
+    local R = U.report
+    R:SetTab("details")
+    eq(R.labels.requested:GetText(), "TradeSkillMaster")
+    eq(R.labels.integration:GetText(), "Forever Market Watch")
+    R:SetTab("loot"); R.lootRows[1].scripts.OnClick()
+    assert(R.itemLabels.provider:GetText():find("Requested: TradeSkillMaster", 1, true))
+    assert(R.itemLabels.fallback:GetText():find("TradeSkillMaster", 1, true))
+    assert(R.itemLabels.demand:GetText():find("unknown", 1, true))
+end)
+
+assert(loadfile("tests/livepricing.lua"))()(H, test, eq, near)
+assert(loadfile("tests/estimates.lua"))()(H, test, eq, near)
 assert(loadfile("tests/routes.lua"))()(H, test, eq, near)
+assert(loadfile("tests/ellesmere.lua"))()(H, test, eq, near)
 
 print(string.format("\n%d passed, %d failed", passed, failed))
 os.exit(failed == 0 and 0 or 1)

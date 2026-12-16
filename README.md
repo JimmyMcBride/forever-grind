@@ -1,28 +1,38 @@
 # Forever Grind
 
-Native XP-bar projections, recorded farming routes, mob history, and a compact session tracker for **WoW Forever 1.60.1.70959, interface 16001**. Original, dependency-free Lua 5.1 addon. Auctionator and TomTom are optional. No dependency on Grinding Made Simple or Questie.
+XP-bar projections, recorded farming routes, mob history, and a compact session tracker for **WoW Forever 1.60.1, interface 16001**. Lua 5.1 addon with Classic and EllesmereUI interfaces. EllesmereUI, auction pricing addons, and TomTom are optional. No dependency on Grinding Made Simple or Questie.
 
-Version **0.2.0 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
+Version **0.4.4 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
+
+[First farm, FAQ and recovery](docs/SUPPORT.md) · [Report a problem](https://github.com/JimmyMcBride/forever-grind/issues/new/choose) · [MIT license](LICENSE) · [Credits](CREDITS.md)
 
 ## Install
 
-Extract the generated ZIP into `World of Warcraft/_forever_/Interface/AddOns/`. The resulting path must be `AddOns/ForeverGrind/ForeverGrind.toc`. Restart the game when installing a new addon, then enable **Forever Grind** in AddOns. An existing installation can use `/reload` after updating its files.
+Exit WoW and [back up both sets of saved data](docs/SUPPORT.md#upgrade-remove-or-roll-back) before upgrading. Extract the versioned ZIP into `World of Warcraft/_forever_/Interface/AddOns/`. The resulting path must be `AddOns/ForeverGrind/ForeverGrind.toc`. Restart WoW to load the addon manifest. Enable **Forever Grind** and your preferred pricing addons in AddOns.
 
-Disable Grinding Made Simple's duplicate display if you use it. Enable Blizzard's native XP bar in any UI addon that hides it. Forever Grind keeps tracking when the bar is unavailable or you are level capped; it does not create a replacement XP bar.
+## Automatic interface
 
-Run `/fg` for the journal and `/fg settings` for Blizzard's AddOns settings. The compact strip starts at the top center. Drag its background to move it; position, scale, and lock are saved account-wide. Settings also offer a position reset.
+Forever Grind uses **EllesmereUI** automatically when its plugin and Unlock Mode APIs are active. If EllesmereUI is disabled, missing or incompatible, Grind uses **Classic**. Older interface preferences are retired. Both layouts keep separate positions and share the same farms.
+
+In EllesmereUI, set **Action Bars → XP Bar → Visibility → Never** to avoid a duplicate XP bar. Use **Unlock Mode** to position the Grind bar. Click the red **-** to hide the farm controls or the green **+** to show them. Tracking continues while hidden, and the setting survives reloads.
+
+In Classic, enable Blizzard's XP bar to see projections. Drag the farm strip by its background or lock it in settings.
+
+Use `/fg settings` for the active settings page and `/fg` or **Log** for the journal. After enabling or disabling EllesmereUI, reload the UI. A running farm pauses on reload. Press **Play** to resume.
 
 ## XP bar
 
-Blizzard's status-tracking manager supplies the existing XP bar. Forever Grind adds current/required XP and percentage. During a running session it also shows **Level in n hours and x minutes**, using XP remaining divided by the session's XP earned per active second. Completed but unturned-in quests are not subtracted from XP remaining. The estimate rounds up to the next minute and appears once the session has both earned XP and active time; paused/stopped/armed sessions show no ETA.
+Classic adds projections to Blizzard’s existing bar. EllesmereUI mode draws its own bar above the farm controls. Both show current/required XP and percentage. During a running session it also shows **Level in n hours and x minutes**, using XP remaining divided by the session's XP earned per active second. Completed but unturned-in quests are not subtracted from XP remaining. The estimate rounds up to the next minute and appears once the session has both earned XP and active time; paused/stopped/armed sessions show no ETA.
 
-Text shortens to fit. Completed-quest totals, projected percentage, partial-data status, and level-ready overflow appear in the tooltip rather than cluttering the bar text. The gold overlay begins at current progress and clips at the level boundary; it does not estimate a next-level percentage.
+In EllesmereUI mode, time to level appears at the left edge and current XP stays centered. Text shortens to fit. Completed-quest totals, projected percentage, partial-data status, and level-ready overflow appear in the tooltip rather than cluttering the bar text. The gold overlay begins at current progress and clips at the level boundary; it does not estimate a next-level percentage.
 
-Projection updates even while sessions are armed, stopped, or paused. Uncached quest rewards are requested asynchronously and marked partial until available. Native position, rested-XP region, animations, and tooltip handlers remain in place. Hidden/replaced bars and reputation-only displays leave session tracking available.
+Projection updates even while sessions are armed, stopped, or paused. Uncached quest rewards are requested asynchronously and marked partial until available. Classic keeps the native bar’s position, rested region, and animations. EllesmereUI uses one full-height bar. Rose marks the overlap, violet shows rested XP alone, and amber shows ready quest XP alone. Classic draws a gold stripe above the visible part of Blizzard’s rested fill. Both amounts start at current XP, and the tooltip lists each one. Farm tracking and the journal stay available when XP is disabled or capped.
 
 ## Sessions
 
-The strip has fixed columns for **XP/hour · estimated gold/hour · active time**, plus Play/Pause, Stop, Save, Log, and settings controls. Hover shows totals, estimates, pending items, and the best AH candidates. The journal's Current tab shows the full live item ledger.
+The strip has fixed columns for **XP/hour · estimated gold/hour · kills/hour · active time**, plus Play/Pause, Stop, Save, Log, and settings controls. Hover shows totals, estimates, pending items, and the best AH candidates. The journal's Current tab shows the full live item ledger.
+
+**Kills/hour** projects your session's recorded kill frequency over an hour: recorded kills × 3600 / active seconds. For example, 30 kills in 10 active minutes gives 180 kills/hour. Travel, downtime, and deaths lower the average; paused and offline time are excluded. Credited zero-XP kills count too, and duplicate reports use the existing kill ledger. Rates refresh while running, hold while paused, and stay fixed in closed reports. Old sessions without kill history show a dash; partial legacy history shows an asterisk and explanation. Kill counts still depend on readable credited-kill evidence; looting alone cannot establish a count.
 
 - First launch is **armed**. Your first confirmed credited kill starts tracking and includes that kill's XP, or starts with zero XP for a confirmed grey-mob kill. If no usable kill event arrives, receiving an item or coin from a confirmed corpse starts tracking at receipt. Empty corpses do not start it.
 - Running time includes travel, downtime, and deaths. XP includes combat, quests, and exploration/other gains. Gathering and confirmed quest rewards count while running.
@@ -30,13 +40,13 @@ The strip has fixed columns for **XP/hour · estimated gold/hour · active time*
 - Stop puts a closed session in **Unsaved**, retaining the latest 20 account-wide across logouts. The 21st evicts the oldest permanently. Play then arms a fresh session.
 - Save closes directly into Saved. Keep promotes an Unsaved record without changing its timestamps, coordinates, duration, or estimates. Saved records remain until deleted with confirmation. Cancelling an armed session creates no log.
 
-Commands: `/fg play`, `/fg pause`, `/fg stop`, `/fg save`, `/fg settings`.
+Use `/fg play`, `/fg pause`, `/fg stop`, `/fg save` and `/fg settings`. For help, `/fg diagnostics` prints a short support summary without character names, locations or farm notes.
 
-The journal filters character, realm, starting/ending level range, and location. Click XP/hour, estimated gold/hour, vendor-baseline/hour, or active-time headings to sort. Selecting a session opens a full-width report with its name, character/realm, location, and status. Four headline figures stay visible: XP/hour, estimated gold/hour, active time, and total XP.
+The journal filters character, realm, starting/ending level range, and location. Click XP/hour, estimated gold/hour, vendor-baseline/hour, or active-time headings to sort. Selecting a session opens a full-width report with its name, character/realm, location, and status. Five headline figures stay visible: XP/hour, estimated gold/hour, kills/hour, active time, and total XP.
 
 - **Overview:** aligned XP sources, an additive earnings breakdown, a separate vendor-only comparison, and data-status warnings. The comparison baseline is an alternative to AH estimates, not extra income.
 - **Loot:** item rows show quantity, vendor/AH recommendation, estimated value, and AH advantage. Select a row for source, vendor value, quote age, and the recommendation reason. Hover an item for its native tooltip.
-- **Session details:** timestamps, levels, start/stop coordinates, active/paused time, wrapped notes, pricing assumptions, and visited zones sorted by active time.
+- **Session details:** timestamps, levels, recorded kill count, start/stop coordinates, active/paused time, wrapped notes, pricing assumptions, and visited zones sorted by active time.
 - **Route:** native map artwork, your traveled path, kill clusters, and a selectable/sortable mob table with counts, kills/hour, and confidently assigned combat XP.
 
 The report keeps name/notes editing, Keep, and confirmed Delete controls available. **Back to sessions** restores the same history tab, filters, sort order, and page. Live updates preserve scrolling and unfinished edits. Opening a different session resets to Overview and the top of the report.
@@ -72,11 +82,29 @@ The ledger retains original earned quantities after you sell, bank, or discard t
 
 Headline estimated gold/hour divides projected total by active time. Vendor-baseline/hour includes coin, quest gold, and the vendor-everything baseline, allowing comparisons without AH-price differences. The baseline is never added on top of AH proceeds.
 
-Auctionator integration defaults on when available. Settings default to a **5% estimated cut** and **7-day maximum quote age**, both adjustable. Only its supported external v1 API is used: cached item-link prices, age in days, and database-update callbacks. No scans, listings, or auctions are initiated.
+### Auction prices
 
-Unbound, auctionable items are recommended for AH only when proceeds after cut exceed vendor value. Missing/stale/unusable quotes fall back to vendor with a reason. Unknown receipt binding stays conservative; mixed bound/unbound copies in your bags may need vendor fallback. Item details sort by estimated advantage and show quantity, quote age, and recommendation reason. Without Auctionator, values use coin plus vendor estimates.
+Open `/fg settings` and enable **Use AH estimates**. Click **Price source** in Classic to cycle through loaded sources, or use the dropdown under **Loot estimates** in EllesmereUI. **Auto** uses the only available source or picks the first available source in this order.
 
-Unknown item metadata is explicitly pending, not confirmed zero value. An item with known vendor value zero is distinct from an unpriced item. Unfinished sessions revalue on cached database updates; quote ages advance with time. Closing freezes cached quotes, missing quotes, and pricing settings. Late item metadata may finish pending values, but never fetches newer AH prices for history.
+1. **Forever Market Watch** uses live prices from verified markets. In-game searches and scans update running and paused farms immediately. Reload after a desktop sync. Older versions can supply a compatible US Normal Alliance snapshot.
+2. **Auctionator** uses your scan and reports age in whole days.
+3. **TradeSkillMaster** uses DBMinBuyout, then DBMarket.
+4. **Auctioneer** uses its market value.
+5. **AHDB** uses the last price for the selected auction house.
+6. **Naowh Forever** uses its auction price.
+7. **Forever Ledger** uses its saved price.
+
+Settings show the requested and active sources, price age information and fallback reasons. Inspect a loot row for its own quote and recommendation. Manual choices are account-wide. If your selection becomes unavailable, Auto takes over until it returns. Changes reprice unfinished sessions immediately. Closed sessions keep their original source and quotes. A missing item price falls back to vendor value without mixing sources.
+
+The estimated cut defaults to **5%** and the maximum quote age to **2 hours**. Both are adjustable. Auctionator reports same-day scans as zero days old. TradeSkillMaster and Auctioneer provide undated estimates, so the age limit cannot filter them. Other sources need a valid age.
+
+Unbound, auctionable items are recommended for AH only when proceeds after cut exceed vendor value. Missing, stale, or unusable quotes fall back to vendor with a reason. Unknown receipt binding stays conservative; mixed bound/unbound copies in your bags may need vendor fallback. Item details sort by estimated advantage and show quantity, quote age, and recommendation reason. Without a compatible pricing addon, values use coin plus vendor estimates.
+
+The **coin plus vendor baseline** values every item at its vendor price. The projection counts each item once, either at vendor value or at estimated proceeds after the AH cut. An AH recommendation assumes the full quantity sells. Expenses and failed listings can reduce your return.
+
+When recent Market Watch sales estimates are available, zero estimated sales in 24 hours or more than four days of listed supply or eligible loot counts as **low demand**. Those units count at vendor value. Missing or stale demand data leaves eligible AH estimates in place with an uncertainty notice.
+
+Unknown item metadata is explicitly pending, not confirmed zero value. An item with known vendor value zero is distinct from an unpriced item. Unfinished sessions use refreshed prices after login or `/reload`, and quote ages advance with time in game. Closing freezes quotes, missing quotes, and pricing settings. Late item metadata may finish pending values using the original frozen quotes.
 
 All gold figures are **estimates**, not sales or realized profit. Deposits, failed listings, expenses, and actual sale outcomes are outside this valuation. Quest capture uses a successful turn-in plus its observed reward offer/choice and ignores generic pushed-item messages to prevent duplicates. Turn-ins that bypass Blizzard's offer can leave reward items incomplete; the session shows a warning. Verify your quest automation using the checklist.
 
@@ -86,13 +114,13 @@ Install Lua 5.1, `luac5.1`, and Python 3, then run:
 
 ```sh
 python3 tools/check.py
-python3 tools/package.py
+python3 tools/package.py --smoke
 ```
 
-The package is `dist/ForeverGrind-0.2.0.zip`, containing one `ForeverGrind/` directory. CI runs the same checks on pushes and pull requests. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
+The package is `dist/ForeverGrind-0.4.4.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
 
-Modules: `Session.lua` state machine; `Parsing.lua` localized notifications/XP deltas; `Collector.lua` single acquisition pipeline; `Valuation.lua` estimates; `Util.lua` storage/helpers; `Route.lua` movement and pure map calculations; `Kills.lua` identity/correlation and per-mob XP; `Map.lua` artwork, pooled rendering and optional navigation; `XPBar.lua` native attachment; `UI.lua` strip/settings/journal list; `Report.lua` structured session reports; `Core.lua` client event/API bridge. Visible timers/maps refresh at most twice per second, with immediate responses to user controls. Inventory checks are acquisition/bag-event driven, not continuous scans.
+Modules: `Session.lua` state machine; `Parsing.lua` localized notifications/XP deltas; `Collector.lua` single acquisition pipeline; `Pricing.lua` AH source selection and quotes; `Valuation.lua` estimates; `Util.lua` storage/helpers; `Route.lua` movement and pure map calculations; `Kills.lua` identity/correlation and per-mob XP; `Map.lua` artwork, pooled rendering and optional navigation; `XPBar.lua` XP presentation; `Ellesmere.lua` plugin settings, styling, and Unlock Mode; `UI.lua` strip/settings/journal list; `Report.lua` structured session reports; `Core.lua` client event/API bridge. Visible timers/maps refresh at most twice per second, with immediate responses to user controls. Inventory checks are acquisition/bag-event driven, not continuous scans.
 
 Saved data: `ForeverGrindDB` contains versioned settings and shared history; `ForeverGrindCharacterDB` contains this character's unfinished session and armed/stopped state. Both migrate from schema 1 to **2**, retaining settings, history, prices, and unfinished sessions. GUID/chat deduplication persists for unfinished sessions; reload still pauses recording. Back up SavedVariables before testing previews. Future schema versions are rejected rather than silently downgraded; older addon versions cannot open schema 2.
 
-Primary integration references: [Forever Blizzard UI source](https://github.com/Gethe/wow-ui-source/tree/forever), [Auctionator external API](https://github.com/Auctionator/Auctionator/tree/master/Source/API).
+Primary integration references: [EllesmereUI Plugin API](https://github.com/EllesmereGaming/EllesmereUI/blob/626f146ddad0f2453d8b655bbef2011e95588cdc/PLUGINS_API.md), [Forever Blizzard UI source](https://github.com/Gethe/wow-ui-source/tree/forever), [Forever Market Watch](https://github.com/JimmyMcBride/forever-market-watch).
