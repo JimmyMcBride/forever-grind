@@ -124,6 +124,7 @@ function H.native(options)
     function F:SetTextColor(...) self.color = { ... } end
     function F:GetEffectiveScale() return self.effectiveScale or 1 end
     function F:SetTexture(value) self.texture = value end
+    function F:SetTexCoord(...) self.coords = { ... } end
     function F:SetVertexColor(...) self.color = { ... } end
     function F:SetAlpha(value) self.alpha = value end
     function F:SetMinMaxValues(a, b) self.minimum, self.maximum = a, b end
@@ -135,7 +136,7 @@ function H.native(options)
     function F:SetOwner(owner) self.owner = owner; self.lines = {} end
     function F:AddLine(text) self.lines = self.lines or {}; self.lines[#self.lines + 1] = text end
     function F:SetHyperlink(link) self.link = link end
-    for _, method in ipairs({ "SetAllPoints", "SetClipsChildren", "EnableMouseWheel", "RegisterForClicks", "SetThickness", "SetTexCoord", "SetJustifyH", "SetFont", "SetFrameStrata", "SetClampedToScreen", "SetMovable", "EnableMouse", "RegisterForDrag",
+    for _, method in ipairs({ "SetAllPoints", "SetClipsChildren", "EnableMouseWheel", "RegisterForClicks", "SetThickness", "SetJustifyH", "SetFont", "SetFrameStrata", "SetClampedToScreen", "SetMovable", "EnableMouse", "RegisterForDrag",
         "SetBackdrop", "SetBackdropBorderColor", "SetNormalFontObject", "SetHighlightFontObject", "SetDisabledFontObject",
         "SetStatusBarTexture", "SetStatusBarColor", "SetAutoFocus", "ClearFocus", "StartMoving", "StopMovingOrSizing", "SetScale", "SetWordWrap", "SetHighlightTexture", "SetJustifyV" }) do
         F[method] = function() end

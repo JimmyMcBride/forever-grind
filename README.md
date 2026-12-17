@@ -26,7 +26,7 @@ Classic adds projections to Blizzard’s existing bar. EllesmereUI mode draws it
 
 In EllesmereUI mode, time to level appears at the left edge and current XP stays centered. Text shortens to fit. Completed-quest totals, projected percentage, partial-data status, and level-ready overflow appear in the tooltip rather than cluttering the bar text. The gold overlay begins at current progress and clips at the level boundary; it does not estimate a next-level percentage.
 
-Projection updates even while sessions are armed, stopped, or paused. Uncached quest rewards are requested asynchronously and marked partial until available. Classic keeps the native bar’s position, rested region, and animations. EllesmereUI uses one full-height bar. Rose marks the overlap, violet shows rested XP alone, and amber shows ready quest XP alone. Classic draws a gold stripe above the visible part of Blizzard’s rested fill. Both amounts start at current XP, and the tooltip lists each one. Farm tracking and the journal stay available when XP is disabled or capped.
+Projection updates even while sessions are armed, stopped, or paused. Uncached quest rewards are requested asynchronously and marked partial until available. Classic keeps the native bar’s position, rested region, and animations. EllesmereUI uses one full-height bar. Rose marks the overlap, violet shows rested XP alone, and amber shows ready quest XP alone. Classic draws a full-height gold projection inside the rounded Blizzard XP bar. Both amounts start at current XP, and the tooltip lists each one. Farm tracking and the journal stay available when XP is disabled or capped.
 
 ## Sessions
 

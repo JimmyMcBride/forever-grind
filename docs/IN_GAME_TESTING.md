@@ -27,7 +27,7 @@ Target: Forever **1.60.1.70959**, interface **16001**. Every checkbox below is *
 - [ ] Resize native bar; narrow text fits; gold projection covers only current-to-projected progress and clips correctly.
 - [ ] Cross a level with ready rewards; level-ready overflow refers to the current requirement only.
 - [ ] Rested region, native animations, mouse behavior, and native tooltip content remain functional.
-- [ ] While the native rested fill is visible, check that the gold quest stripe leaves the lower part of it readable. With no native rested fill visible, check that the quest projection fills the usual height.
+- [ ] With and without rested XP, verify a full-height gold projection with a straight leading edge mid-level. Check zero XP, exact level completion and overflow at multiple UI scales. Both rounded ends must stay inside the frame. Toggle the projection off to confirm native rested XP remains intact.
 - [ ] Switch to reputation, hide/replace XP bar, and test level cap; strip remains functional and explains unavailable enhancement.
 - [ ] Toggle XP text and projection; native text restores; reload retains settings.
 

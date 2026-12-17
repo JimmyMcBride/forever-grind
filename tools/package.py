@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ADDON = "ForeverGrind"
 RUNTIME = ["Util.lua", "Route.lua", "Kills.lua", "Session.lua", "Valuation.lua", "Pricing.lua",
            "Parsing.lua", "Collector.lua", "XPBar.lua", "UI.lua", "Report.lua", "Map.lua", "Ellesmere.lua", "Core.lua"]
-FILES = [ADDON + ".toc", *RUNTIME, "Media/MapDot.tga", "Media/Icon.tga", "README.md",
+FILES = [ADDON + ".toc", *RUNTIME, "Media/MapDot.tga", "Media/QuestTrack.tga", "Media/Icon.tga", "README.md",
          "docs/IN_GAME_TESTING.md", "docs/SUPPORT.md", "LICENSE", "CREDITS.md"]
 
 

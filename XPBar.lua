@@ -74,12 +74,12 @@ function XPBar:Tooltip()
     GameTooltip:Show()
 end
 
-local function PlaceFill(fill, region, projection, show, topInset, bottomInset)
+local function PlaceFill(fill, region, projection, show)
     local width = region:GetWidth()
     fill:ClearAllPoints()
     local start = width * projection.start
-    fill:SetPoint("TOPLEFT", region, "TOPLEFT", start, -topInset)
-    fill:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", start, bottomInset)
+    fill:SetPoint("TOPLEFT", region, "TOPLEFT", start, 0)
+    fill:SetPoint("BOTTOMLEFT", region, "BOTTOMLEFT", start, 0)
     fill:SetWidth(math.max(0.01, width * projection.length))
     fill:SetShown(show and projection.length > 0)
 end
@@ -110,18 +110,17 @@ function XPBar:Paint(state, current, maximum)
     local shown = bar:IsShown()
     local showQuests = shown and FG.db.settings.questOverlay and projection.length > 0
     local rested = RestedXP()
-    local questInset = 0
     if state.rested then
         local restedProjection = self.Project(current, maximum, rested)
-        PlaceFill(state.rested, region, restedProjection, shown, 0, 0)
+        PlaceFill(state.rested, region, restedProjection, shown)
         -- Both start at current XP. Cover their shared range with opaque rose.
         local shared = projection.length < restedProjection.length and projection or restedProjection
-        PlaceFill(state.overlap, region, shared, showQuests, 0, 0)
-    elseif showQuests and rested > 0 and bar.ExhaustionLevelFillBar and bar.ExhaustionLevelFillBar:IsShown() then
-        -- Leave the bottom of Blizzard's rested fill visible.
-        questInset = region:GetHeight() * 2 / 3
+        PlaceFill(state.overlap, region, shared, showQuests)
+    elseif showQuests then
+        -- Crop the full Classic track so only the level boundaries curve.
+        state.fill:SetTexCoord(projection.start, math.min(1, projection.start + projection.length), 0, 1)
     end
-    PlaceFill(state.fill, region, projection, showQuests, 0, questInset)
+    PlaceFill(state.fill, region, projection, showQuests)
     if text and FG.db.settings.xpText and maximum > 0 then
         local remaining = self.TimeToLevel(current, maximum, FG.character.current, FG.character.mode)
         local percent = current * 100 / maximum
@@ -151,7 +150,8 @@ end
 function XPBar:Attach(bar)
     if self.attached[bar] or not bar.StatusBar then return end
     local fill = bar.StatusBar:CreateTexture(nil, "OVERLAY", nil, 1)
-    fill:SetColorTexture(1, 0.72, 0.12, 0.8)
+    fill:SetTexture("Interface\\AddOns\\ForeverGrind\\Media\\QuestTrack.tga", "CLAMP", "CLAMP", "LINEAR")
+    fill:SetVertexColor(1, 0.72, 0.12, 0.8)
     local state = { bar = bar, region = bar.StatusBar, fill = fill }
     self.attached[bar] = state
     local function paint() self:Paint(state) end

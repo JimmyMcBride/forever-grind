@@ -3,7 +3,7 @@
 import re
 import subprocess
 from pathlib import Path
-from assets import dot
+from assets import dot, quest_track
 from package import version
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +16,12 @@ version()
 icon = (ROOT / "Media/Icon.tga").read_bytes()
 assert len(icon) == 18 + 128 * 128 * 4 and icon[2] == 2 and icon[12:17] == bytes([128, 0, 128, 0, 32]), "Invalid 128x128 RGBA icon"
 assert (ROOT / "Media/MapDot.tga").read_bytes() == dot(), "Map dot differs from original generator"
+
+track = (ROOT / "Media/QuestTrack.tga").read_bytes()
+assert track == quest_track(), "Quest track differs from original generator"
+alpha = track[21::4]
+assert alpha[0] == alpha[1023] == alpha[-1024] == alpha[-1] == 0
+assert all(alpha[y * 1024 + 512] == 255 for y in range(16))
 
 for path in [*ROOT.glob("*.lua"), *ROOT.glob("*.toc"), *ROOT.glob("*.md"),
              *ROOT.glob("docs/*.md"), *ROOT.glob("tests/*.lua"), *ROOT.glob("tools/*.py"),

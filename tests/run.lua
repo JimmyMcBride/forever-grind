@@ -320,7 +320,7 @@ test("native XP attachment resizes overlay, preserves rested region and restores
     eq(w.bar.OverlayFrame.Text:GetText(), "Native XP"); eq(w.bar.OverlayFrame.Text:IsShown(), false)
 end)
 
-test("Classic draws a quest stripe when native rested XP is visible", function()
+test("Classic quest XP fills the track and samples rounded ends only at level boundaries", function()
     local w = H.native()
     w.bar.StatusBar:SetHeight(12)
     local X = w.FG.XPBar
@@ -330,7 +330,17 @@ test("Classic draws a quest stripe when native rested XP is visible", function()
     X:Refresh()
     local overlay = X.attached[w.bar].fill
     near(overlay:GetWidth(), 37.5)
-    near(overlay.points.TOPLEFT[5], 0); near(overlay.points.BOTTOMLEFT[5], 8)
+    near(overlay.points.TOPLEFT[5], 0); near(overlay.points.BOTTOMLEFT[5], 0)
+    assert(overlay.texture:match("QuestTrack.tga$"))
+    near(overlay.coords[1], 0.1); near(overlay.coords[2], 0.175)
+    w.xp, X.questXP = 975, 100
+    X:Refresh()
+    near(overlay.points.TOPLEFT[4], 487.5); near(overlay:GetWidth(), 12.5)
+    near(overlay.coords[1], 0.975); near(overlay.coords[2], 1)
+    w.xp, X.questXP = 0, 1000
+    X:Refresh()
+    near(overlay.coords[1], 0); near(overlay.coords[2], 1)
+    near(overlay:GetWidth(), 500)
     eq(native:IsShown(), true); eq(native:GetWidth(), 250); eq(native.point, nil)
     native:Hide()
     X:Refresh()
