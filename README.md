@@ -2,7 +2,7 @@
 
 XP-bar projections, recorded farming routes, mob history, and a compact session tracker for **WoW Forever 1.60.1, interface 16001**. Lua 5.1 addon with Classic and EllesmereUI interfaces. EllesmereUI, auction pricing addons, and TomTom are optional. No dependency on Grinding Made Simple or Questie.
 
-Version **0.4.4 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
+Version **0.5.0 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
 
 [First farm, FAQ and recovery](docs/SUPPORT.md) · [Report a problem](https://github.com/JimmyMcBride/forever-grind/issues/new/choose) · [MIT license](LICENSE) · [Credits](CREDITS.md)
 
@@ -30,7 +30,7 @@ Projection updates even while sessions are armed, stopped, or paused. Uncached q
 
 ## Sessions
 
-The strip has fixed columns for **XP/hour · estimated gold/hour · kills/hour · active time**, plus Play/Pause, Stop, Save, Log, and settings controls. Hover shows totals, estimates, pending items, and the best AH candidates. The journal's Current tab shows the full live item ledger.
+The strip has fixed columns for **XP/hour · estimated net gold/hour · kills/hour · active time**, plus Play/Pause, Stop, Save, Log, and settings controls. Hover shows totals, estimates, pending items, and the best AH candidates. The journal's Current tab shows the full live item ledger.
 
 **Kills/hour** projects your session's recorded kill frequency over an hour: recorded kills × 3600 / active seconds. For example, 30 kills in 10 active minutes gives 180 kills/hour. Travel, downtime, and deaths lower the average; paused and offline time are excluded. Credited zero-XP kills count too, and duplicate reports use the existing kill ledger. Rates refresh while running, hold while paused, and stay fixed in closed reports. Old sessions without kill history show a dash; partial legacy history shows an asterisk and explanation. Kill counts still depend on readable credited-kill evidence; looting alone cannot establish a count.
 
@@ -42,7 +42,7 @@ The strip has fixed columns for **XP/hour · estimated gold/hour · kills/hour �
 
 Use `/fg play`, `/fg pause`, `/fg stop`, `/fg save` and `/fg settings`. For help, `/fg diagnostics` prints a short support summary without character names, locations or farm notes.
 
-The journal filters character, realm, starting/ending level range, and location. Click XP/hour, estimated gold/hour, vendor-baseline/hour, or active-time headings to sort. Selecting a session opens a full-width report with its name, character/realm, location, and status. Five headline figures stay visible: XP/hour, estimated gold/hour, kills/hour, active time, and total XP.
+The journal filters character, realm, starting/ending level range, and location. Click XP/hour, estimated net gold/hour, vendor-baseline/hour, or active-time headings to sort. Selecting a session opens a full-width report with its name, character/realm, location, and status. Five headline figures stay visible: XP/hour, estimated net gold/hour, kills/hour, active time, and total XP.
 
 - **Overview:** aligned XP sources, an additive earnings breakdown, a separate vendor-only comparison, and data-status warnings. The comparison baseline is an alternative to AH estimates, not extra income.
 - **Loot:** item rows show quantity, vendor/AH recommendation, estimated value, and AH advantage. Select a row for source, vendor value, quote age, and the recommendation reason. Hover an item for its native tooltip.
@@ -69,18 +69,33 @@ Kill evidence combines localized named XP notifications with readable native `PA
 
 Routes belong to their sessions: Stop/Save closes them, Keep preserves them, and deletion or 21st-entry eviction removes them. Existing closed sessions say **Route and mob history were not recorded**. A pre-update unfinished session resumes with an explicit partial-history notice. Saved route data grows with the sessions you retain. A combined account-wide kill atlas, heatmaps, comparisons, automatic route following, and per-mob loot-value attribution are outside this version.
 
+## Loot Advisor
+
+When a drop needs a bag slot, a green outline means an eligible stack is worth less. Open Blizzard bags and hover the outlined loot icon to compare. Green marks cheaper stacks meeting your minimum gain. Pulsing gold marks the cheapest. The tooltip shows the estimated gain from replacing that entire stack. You always decide what to keep. Grind never deletes items or accepts a prompt.
+
+- Works without an active farm. In `/fg settings` or EllesmereUI, toggle **Loot Advisor** or set **Minimum gain (silver)**. Zero allows any positive gain.
+- Press **Ctrl + Alt** while hovering an open bag slot to protect or unprotect that item ID account-wide.
+- Candidates include unbound consumables, trade goods, poor junk and poor equipment. Locked, bound, quest, rare or better, unidentified and protected items are excluded. Protect anything you need for personal use. Custom bag or loot frames may not show outlines.
+- The same vendor and AH rules apply to both stacks. A missing AH price can underestimate an item. Check the tooltip before deleting anything. No advice appears when the loot fits existing stacks or a compatible empty slot.
+
 ## Loot estimates
 
-The ledger retains original earned quantities after you sell, bank, or discard them. It counts self-looted drops, gathering/container loot, confirmed quest items (fixed rewards and the selected choice), corpse coin, and quest gold. Purchases, trades, mail, crafting, and sale revenue are excluded. It does not infer income from bag or wallet deltas.
+**Net gold/hour** is the default on the strip, journal and report. All hourly rates use active time. The ledger keeps original receipts for drops, gathering, containers, confirmed quest rewards and coin. Select a loot row to see the original quantity and outcomes. The displayed recommendation prices only remaining units.
 
 | Total | Meaning |
 | --- | --- |
-| Vendor-everything baseline | Vendor value of every acquired item |
-| Vendor-route value | Vendor value of items not assigned to AH |
-| Estimated AH proceeds | AH-assigned quantities at cached prices, after configured cut |
-| Projected total | Looted coin + quest gold + vendor-route value + estimated AH proceeds |
+| Estimated net | Loot and quest coin + confirmed vendor sales of session items + remaining vendor and after-cut AH estimates |
+| Gross value | Net + session items discarded or consumed at their estimated removal value |
+| Estimated profit | Net less tracked repairs, consumables and discards from outside session loot |
+| Vendor baseline | Coin + confirmed session sales + vendor value of remaining items |
 
-Headline estimated gold/hour divides projected total by active time. Vendor-baseline/hour includes coin, quest gold, and the vendor-everything baseline, allowing comparisons without AH-price differences. The baseline is never added on top of AH proceeds.
+Tracking starts or resumes with a bag snapshot. During active play, a deletion requires a matching prompt, accepted delete action and bag loss. A matching buyback-list addition supplies actual vendor proceeds. A matching buyback with the corresponding payment restores the estimate. A consumable spell plus a matching unit loss records use. Repair costs require a corresponding wallet and repair-quote decrease. Grind does not infer new income from wallet changes.
+
+Identical stacks are pooled. Removals use session units first, then other inventory. A consumed session item leaves net once. Only outside supplies reduce profit again. Live prices update retained items. Closing freezes the session. Older records have no retrospective loss data.
+
+The Overview shows the value gained from matched swaps separately. A swap requires a discarded candidate freeing a slot and a matching next receipt from the same loot window within ten seconds. That comparison never adds another payment.
+
+Bag moves do not affect earnings. Unclassified losses keep their prior value with a warning, so banking, trades, crafting, missing events and very fast transactions can leave estimates incomplete. Purchases, deposits, mail, AH settlements, failed listings and activity while paused are outside tracking.
 
 ### Auction prices
 
@@ -100,13 +115,13 @@ The estimated cut defaults to **5%** and the maximum quote age to **2 hours**. B
 
 Unbound, auctionable items are recommended for AH only when proceeds after cut exceed vendor value. Missing, stale, or unusable quotes fall back to vendor with a reason. Unknown receipt binding stays conservative; mixed bound/unbound copies in your bags may need vendor fallback. Item details sort by estimated advantage and show quantity, quote age, and recommendation reason. Without a compatible pricing addon, values use coin plus vendor estimates.
 
-The **coin plus vendor baseline** values every item at its vendor price. The projection counts each item once, either at vendor value or at estimated proceeds after the AH cut. An AH recommendation assumes the full quantity sells. Expenses and failed listings can reduce your return.
+The **coin plus vendor baseline** values remaining items at vendor prices. The projection counts each retained item once. An AH recommendation assumes the full quantity sells. Expenses and failed listings can reduce your return.
 
 When recent Market Watch sales estimates are available, zero estimated sales in 24 hours or more than four days of listed supply or eligible loot counts as **low demand**. Those units count at vendor value. Missing or stale demand data leaves eligible AH estimates in place with an uncertainty notice.
 
 Unknown item metadata is explicitly pending, not confirmed zero value. An item with known vendor value zero is distinct from an unpriced item. Unfinished sessions use refreshed prices after login or `/reload`, and quote ages advance with time in game. Closing freezes quotes, missing quotes, and pricing settings. Late item metadata may finish pending values using the original frozen quotes.
 
-All gold figures are **estimates**, not sales or realized profit. Deposits, failed listings, expenses, and actual sale outcomes are outside this valuation. Quest capture uses a successful turn-in plus its observed reward offer/choice and ignores generic pushed-item messages to prevent duplicates. Turn-ins that bypass Blizzard's offer can leave reward items incomplete; the session shows a warning. Verify your quest automation using the checklist.
+AH figures are **estimates**. Actual returns depend on sales and costs. Quest capture uses a successful turn-in plus its observed reward offer/choice and ignores generic pushed-item messages to prevent duplicates. Turn-ins that bypass Blizzard's offer can leave reward items incomplete; the session shows a warning. Verify your quest automation using the checklist.
 
 ## Development
 
@@ -117,7 +132,7 @@ python3 tools/check.py
 python3 tools/package.py --smoke
 ```
 
-The package is `dist/ForeverGrind-0.4.4.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
+The package is `dist/ForeverGrind-0.5.0.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
 
 Modules: `Session.lua` state machine; `Parsing.lua` localized notifications/XP deltas; `Collector.lua` single acquisition pipeline; `Pricing.lua` AH source selection and quotes; `Valuation.lua` estimates; `Util.lua` storage/helpers; `Route.lua` movement and pure map calculations; `Kills.lua` identity/correlation and per-mob XP; `Map.lua` artwork, pooled rendering and optional navigation; `XPBar.lua` XP presentation; `Ellesmere.lua` plugin settings, styling, and Unlock Mode; `UI.lua` strip/settings/journal list; `Report.lua` structured session reports; `Core.lua` client event/API bridge. Visible timers/maps refresh at most twice per second, with immediate responses to user controls. Inventory checks are acquisition/bag-event driven, not continuous scans.
 

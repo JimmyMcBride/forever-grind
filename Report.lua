@@ -58,8 +58,8 @@ function Report:Overview(record, t)
     for index, source in ipairs({ { "combat", "Combat" }, { "quest", "Quest" }, { "other", "Other / exploration" } }) do
         self:Row("xp" .. source[1], source[2], tostring(record.xp[source[1]]), 0, 30 + (index - 1) * 28, BLUE)
     end
-    self:Label("itemsHeading", "ITEMS ACQUIRED", 0, 136, 410, 13)
-    self:Row("quantity", "Total quantity", tostring(t.quantity), 0, 166)
+    self:Label("itemsHeading", "RETAINED LOOT AND SALES", 0, 136, 410, 13)
+    self:Row("quantity", "Remaining quantity", tostring(t.quantity), 0, 166)
     for index, source in ipairs({ "loot", "gathering", "quest" }) do
         self:Row("source" .. source, sources[source] .. " value", FG.Money(t.sources[source]), 0, 198 + (index - 1) * 28, GOLD)
     end
@@ -68,13 +68,15 @@ function Report:Overview(record, t)
         { "coin", "Looted coin", record.coin.loot }, { "questGold", "+ Quest gold", record.coin.quest },
         { "vendor", "+ Vendor-route items", t.vendor }, { "ah", "+ Estimated AH after cut", t.ah },
     }) do self:Row(row[1], row[2], FG.Money(row[3]), 440, 30 + (index - 1) * 28, GOLD) end
-    self:Row("projected", "= Projected total", FG.Money(t.projected), 440, 154, GOLD)
+    self:Row("sales", "+ Confirmed vendor sales", FG.Money(t.sales), 440, 142, GOLD)
+    self:Row("projected", "= Estimated net", FG.Money(t.projected), 440, 174, GOLD)
     self:Label("baselineHeading", "VENDOR-ONLY COMPARISON", 440, 212, 410, 13)
-    self:Row("baseline", "All items at vendor value", FG.Money(t.baseline), 440, 242)
-    self:Row("floor", "Coin + all vendor items", FG.Money(t.floor), 440, 270)
+    self:Row("baseline", "Retained items + sales", FG.Money(t.baseline), 440, 242)
+    self:Row("floor", "Coin + vendor baseline", FG.Money(t.floor), 440, 270)
     self:Row("vendorHour", "Baseline / hour", FG.Money(t.vendorHour), 440, 298)
     local _, bottom = self:Label("baselineNote", "The baseline is a comparison, not additional income.", 440, 330, 410, 11, MUTED)
     local notices = {}
+    if not record.tracksInventory then notices[#notices + 1] = "Inventory changes before the Loot Advisor update were not recorded." end
     if t.lowDemand > 0 then
         notices[#notices + 1] = "Low demand: " .. t.lowDemand .. " units counted at vendor value (" .. FG.Money(t.lowDemandVendor) .. ")."
     end
@@ -88,7 +90,27 @@ function Report:Overview(record, t)
     self:Label("noticeHeading", "DATA STATUS", 0, 304, 410, 13)
     local _, noticeBottom = self:Label("notice", #notices > 0 and table.concat(notices, "\n\n") or "No pending valuations or capture warnings.", 0, 334, 410, 12, #notices > 0 and GOLD or MUTED)
     local y = math.max(bottom, noticeBottom) + 28
-    local _, last = self:Label("estimateNote", "AH estimates assume every recommended item sells. Actual sales are uncertain. Expenses, deposits and failed listings are excluded.", 0, y, 850, 11, MUTED)
+    local costs = record.costs or {}
+    self:Label("netHeading", "SESSION EARNINGS", 0, y, 410, 13)
+    self:Label("costHeading", "EXPENSES AND PROFIT", 440, y, 410, 13)
+    for i, row in ipairs({
+        { "gross", "Gross value", t.gross }, { "discarded", "− Session items discarded", t.discarded },
+        { "consumed", "− Session items consumed", t.consumed }, { "net", "= Estimated net", t.projected },
+        { "grossHour", "Gross / hour", t.grossHour }, { "netHour", "Net / hour", t.goldHour },
+        { "before", "Estimated net", t.projected }, { "inventory", "− Other inventory lost", costs.inventory },
+        { "supplies", "− Other consumables", costs.supplies }, { "repairs", "− Repairs", costs.repairs },
+        { "profit", "= Estimated profit", t.profit }, { "profitHour", "Profit / hour", t.profitHour },
+    }) do
+        self:Row(row[1], row[2], FG.Money(row[3]), i > 6 and 440 or 0, y + 30 + ((i - 1) % 6) * 26, GOLD)
+    end
+    y = y + 204
+    self:Label("adviceHeading", "LOOT ADVISOR", 0, y, 410, 13)
+    self:Row("units", "Units discarded / slots freed", (costs.units or 0) .. " / " .. (costs.slots or 0), 0, y + 30)
+    self:Row("swaps", "Matched swaps", tostring(costs.swaps or 0), 0, y + 56)
+    self:Row("replaced", "Discarded in swaps", FG.Money(costs.replaced), 440, y + 4)
+    self:Row("replacement", "Replacement loot", FG.Money(costs.replacement), 440, y + 30)
+    self:Row("gain", "Swap gain (already included)", FG.Money((costs.replacement or 0) - (costs.replaced or 0)), 440, y + 56, GOLD)
+    local _, last = self:Label("estimateNote", "AH proceeds assume a sale. Profit deducts tracked expenses only. Deposits and failed listings are excluded.", 0, y + 98, 850, 11, MUTED)
     return last + 20
 end
 
@@ -145,7 +167,10 @@ function Report:ItemDetails(row)
     local e, value, quote = row.entry, row.value, row.quote
     local y = text("name", e.displayLink or e.name or e.link, 0, WHITE, 14)
     y = text("source", (sources[e.source] or e.source) .. " · quantity " .. e.quantity, y, MUTED)
-    y = text("route", "Recommendation: " .. (value.route == "AH" and "Auction House" or value.route == "pending" and "Pending data" or "Vendor"), y, value.route == "AH" and GOLD or WHITE)
+    if row.remaining < e.quantity then
+        y = text("outcome", string.format("Kept %d · Sold %d · Discarded %d · Used %d", row.remaining, e.sold or 0, e.discarded or 0, e.used or 0), y, GOLD)
+    end
+    y = text("route", value.route == "removed" and "No units remaining" or "Recommendation: " .. (value.route == "AH" and "Auction House" or value.route == "pending" and "Pending data" or "Vendor"), y, value.route == "AH" and GOLD or WHITE)
     y = text("reason", value.reason, y)
     y = text("vendor", "Vendor total: " .. (value.vendor and FG.Money(value.vendor) or "Pending"), y)
     y = text("proceeds", "Estimated AH proceeds: " .. FG.Money(value.ah or 0), y, GOLD)
@@ -211,8 +236,8 @@ function Report:Loot(t)
         local key = "loot" .. index
         local name = self:Label(key, e.displayLink or e.name or e.link, 0, y + 6, 195, 12)
         name:SetWordWrap(false)
-        self:Label(key .. "Qty", tostring(e.quantity), 200, y + 6, 40, 12)
-        self:Label(key .. "Route", value.route == "AH" and "AH" or value.route == "pending" and "Pending" or "Vendor", 245, y + 6, 65, 12, value.route == "AH" and GOLD or WHITE)
+        self:Label(key .. "Qty", tostring(row.remaining), 200, y + 6, 40, 12)
+        self:Label(key .. "Route", value.route == "removed" and "—" or value.route == "AH" and "AH" or value.route == "pending" and "Pending" or "Vendor", 245, y + 6, 65, 12, value.route == "AH" and GOLD or WHITE)
         local amount = value.route == "AH" and value.ah or value.vendor
         self:Label(key .. "Value", amount and FG.Money(amount) or "Pending", 315, y + 6, 108, 11, GOLD, "RIGHT")
         self:Label(key .. "Upside", value.route == "AH" and ("+" .. FG.Money(value.upside)) or "—", 435, y + 6, 110, 11, GOLD, "RIGHT")
@@ -292,7 +317,7 @@ function Report.Create(ui)
     self.character = Text(frame, "", 20, -102, 700, 11); self.character:SetWordWrap(false)
     self.location = Text(frame, "", 20, -122, 880, 12); self.location:SetWordWrap(false)
     self.status = Text(frame, "", 740, -80, 165, 13); self.status:SetJustifyH("RIGHT")
-    for index, metric in ipairs({ { "xpHour", "XP / HOUR", BLUE }, { "goldHour", "ESTIMATED GOLD / HOUR", GOLD },
+    for index, metric in ipairs({ { "xpHour", "XP / HOUR", BLUE }, { "goldHour", "NET GOLD / HOUR", GOLD },
         { "killsHour", "KILLS / HOUR", WHITE }, { "active", "ACTIVE TIME", WHITE }, { "xp", "TOTAL XP", BLUE } }) do
         local x = 20 + (index - 1) * 178
         Text(frame, metric[2], x, -164, 168, 10):SetTextColor(unpack(MUTED))

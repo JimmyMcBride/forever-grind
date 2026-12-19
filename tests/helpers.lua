@@ -19,7 +19,7 @@ end
 
 function H.pure()
     local FG = {}
-    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere" }) do H.load(FG, name .. ".lua") end
+    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Inventory", "Advisor", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere" }) do H.load(FG, name .. ".lua") end
     return FG
 end
 
@@ -67,6 +67,8 @@ function H.native(options)
         xp = 100, maximum = 1000, level = 10, loot = {}, quests = {}, offers = {}, bags = { { itemID = 1, isBound = false } },
         items = { [1] = { vendor = 10, binding = 0 } }, faction = "Alliance", hooks = {} }
     env._G = env
+    env.DeleteCursorItem = function() end
+    env.ClearCursor = function() end
     env.ForeverGrindDB, env.ForeverGrindCharacterDB = options.db, options.character
     env.FMWData = options.snapshot
     function w:setMarketQuote(ask, ageHours)
@@ -153,6 +155,7 @@ function H.native(options)
     env.UIParent = env.CreateFrame("Frame")
     env.UIParent.width, env.UIParent.height = 1280, 800
     env.GameTooltip = env.CreateFrame("GameTooltip")
+    function env.GameTooltip:SetLootItem() self.lines = {} end
     env.STANDARD_TEXT_FONT, env.YES, env.NO = "font", "Yes", "No"
     env.UISpecialFrames, env.StaticPopupDialogs, env.SlashCmdList = {}, {}, {}
     env.StaticPopup_Show = function(key, _, _, data) w.popup = { key = key, data = data } end
@@ -238,7 +241,7 @@ function H.native(options)
     env.StatusTrackingBarManager = { barContainers = { { bars = { [1] = bar, [2] = w.reputation } } } }
     env.Auctionator = options.auctionator
     if options.ellesmere then env.EllesmereUI = options.ellesmere(w) end
-    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere", "Core" }) do H.load(FG, name .. ".lua", env) end
+    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Inventory", "Advisor", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere", "Core" }) do H.load(FG, name .. ".lua", env) end
     function w:emit(event, ...)
         for _, frame in ipairs(self.frames) do
             if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end

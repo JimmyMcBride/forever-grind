@@ -291,8 +291,13 @@ test("Ellesmere settings and Unlock Mode persist only the intended preferences",
     eq(w.openedPlugin[1], "ForeverGrind")
     local page = w.plugin.spec.modules[1]
     w:setMarketQuote(100)
-    eq(page.buildPage(page.pages[1], {}, -8), 490)
+    eq(page.buildPage(page.pages[1], {}, -8), 590)
     assert(FG.EUI.priceStatus:GetText():find("Active", 1, true))
+    eq(w.options["Loot Advisor"].get(), true)
+    w.options["Loot Advisor"].set(false)
+    eq(w.options["Loot Advisor"].get(), false)
+    w.options["Minimum gain (silver)"].set(5)
+    eq(w.options["Minimum gain (silver)"].get(), 5)
     local source = w.options["Price source"]
     eq(source.get(), "Auto")
     source.set("Forever Market Watch")

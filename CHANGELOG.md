@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 — 2026-12-17
+
+- Add Loot Advisor and net gold/hour, with retained stacks, vendor sales, expense and swap details.
+
 ## 0.4.4 — 2026-12-16
 
 - Added a Forever Grind addon icon and `/fg diagnostics` for support.

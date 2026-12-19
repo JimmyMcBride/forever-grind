@@ -158,6 +158,7 @@ function FG.Action(action)
     if not FG.collector then return end
     FG.collector:Boundary()
     local now, epoch, context = GetTime(), time(), FG.Context()
+    if action ~= "play" then FG.Inventory.End() end
     if action == "play" then FG.model:Play(now, epoch, context.location)
     elseif action == "pause" then FG.model:Pause(now, epoch, context.location)
     elseif action == "stop" or action == "save" then
@@ -185,6 +186,8 @@ local function Initialize()
     FG.collector:Rebaseline()
     GroupAttackers()
     if type(GetQuestReward) == "function" then hooksecurefunc("GetQuestReward", function(index) FG.collector:Choice(index) end) end
+    FG.Inventory.Install()
+    FG.Advisor.Install()
     FG.UI.Create()
     FG.WatchPrices(true)
     FG.XPBar:ScanQuests()
@@ -202,13 +205,17 @@ for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD"
     "QUEST_DATA_LOAD_RESULT", "GET_ITEM_INFO_RECEIVED", "BAG_UPDATE_DELAYED", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA", "UPDATE_EXHAUSTION" }) do
     events:RegisterEvent(event)
 end
-for _, event in ipairs({ "PARTY_KILL", "UNIT_DIED" }) do
+for _, event in ipairs({ "PARTY_KILL", "UNIT_DIED", "DELETE_ITEM_CONFIRM", "MERCHANT_SHOW", "MERCHANT_CLOSED",
+    "MERCHANT_UPDATE", "PLAYER_MONEY", "UNIT_SPELLCAST_SUCCEEDED", "LOOT_SLOT_CLEARED", "MODIFIER_STATE_CHANGED" }) do
     local ok = pcall(events.RegisterEvent, events, event)
     if event == "PARTY_KILL" and not ok then killEventsAvailable = false end
 end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "ADDON_LOADED" and ... == addonName then Initialize(); return end
     if not FG.collector then return end
+    FG.Inventory.Event(event, ...)
+    FG.Advisor.Event(event)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" or event == "MODIFIER_STATE_CHANGED" then return end
     if event == "PLAYER_LOGIN" or (event == "ADDON_LOADED" and ... == "ForeverMarketWatch") then
         FG.WatchPrices(true)
     end
@@ -273,6 +280,7 @@ end)
 local accumulator = 0
 events:SetScript("OnUpdate", function(_, elapsed)
     if not FG.collector then return end
+    FG.Advisor.Update(elapsed)
     accumulator = accumulator + elapsed
     if accumulator < 0.5 then return end
     accumulator = 0

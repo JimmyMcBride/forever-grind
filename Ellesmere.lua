@@ -24,9 +24,16 @@ local function BuildOptions(_, parent, yOffset)
         function() return settings.scale end,
         function(value) settings.scale = value; FG.UI.ApplyPosition() end))
     Row(W:SectionHeader(parent, "Loot estimates", y))
+    Row(W:Toggle(parent, "Loot Advisor", y,
+        function() return settings.advisor end,
+        function(value) settings.advisor = value; FG.Advisor.Refresh() end,
+        "Hover highlighted loot to compare open bags. Press Ctrl + Alt over a bag item to toggle protection."))
+    Row(W:Slider(parent, "Minimum gain (silver)", y, 0, 1000, 1,
+        function() return settings.minGain end,
+        function(value) settings.minGain = value; FG.Advisor.Refresh() end))
     Row(W:Toggle(parent, "Use AH estimates", y,
         function() return settings.marketWatch end,
-        function(value) settings.marketWatch = value; FG.Changed(); FG.UI.Refresh() end))
+        function(value) settings.marketWatch = value; FG.Advisor.Refresh(); FG.Changed(); FG.UI.Refresh() end))
     local labels, order = FG.PriceOptions()
     if not labels[settings.priceSource] then
         labels[settings.priceSource] = settings.priceSource .. " (unavailable)"
@@ -37,10 +44,10 @@ local function BuildOptions(_, parent, yOffset)
         FG.SetPriceSource, order, "Auto uses the first available source. TSM and Auctioneer provide undated estimates."))
     Row(W:Slider(parent, "AH cut (%)", y, 0, 100, 0.5,
         function() return settings.ahCut end,
-        function(value) settings.ahCut = value; FG.Changed(); FG.UI.Refresh() end))
+        function(value) settings.ahCut = value; FG.Advisor.Refresh(); FG.Changed(); FG.UI.Refresh() end))
     Row(W:Slider(parent, "Max quote age (hours)", y, 0, 168, 0.5,
         function() return settings.maxPriceAge * 24 end,
-        function(value) settings.maxPriceAge = value / 24; FG.Changed(); FG.UI.Refresh() end))
+        function(value) settings.maxPriceAge = value / 24; FG.Advisor.Refresh(); FG.Changed(); FG.UI.Refresh() end))
     local info = CreateFrame("Frame", nil, parent)
     info:SetPoint("TOPLEFT", 12, y - 8)
     info:SetPoint("TOPRIGHT", -12, y - 8)

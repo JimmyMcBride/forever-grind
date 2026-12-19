@@ -1,6 +1,6 @@
 local _, FG = ...
 FG.title = "Forever Grind"
-FG.version = "0.4.4"
+FG.version = "0.5.0"
 
 function FG.Copy(value)
     if type(value) ~= "table" then return value end
@@ -19,6 +19,7 @@ function FG.Duration(seconds)
 end
 
 function FG.Money(copper)
+    if copper and copper < 0 then return "-" .. FG.Money(-copper) end
     copper = math.floor(copper or 0)
     return string.format("%dg %02ds %02dc", math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100)
 end
@@ -57,7 +58,7 @@ function FG.InitializeDB(global, character)
         global.settings.maxPriceAge = math.min(2 / 24, tonumber(global.settings.maxPriceAge) or 2 / 24)
     end
     local defaults = { marketWatch = true, priceSource = "Auto", ahCut = 5, maxPriceAge = 2 / 24, locked = false,
-        scale = 1, xpText = true, questOverlay = true, ellesmereFarmControls = true }
+        advisor = true, minGain = 0, protected = {}, scale = 1, xpText = true, questOverlay = true, ellesmereFarmControls = true }
     for key, value in pairs(defaults) do
         if type(global.settings[key]) ~= type(value) then global.settings[key] = value end
     end

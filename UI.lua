@@ -120,20 +120,24 @@ function UI.Tooltip(owner)
         GameTooltip:AddLine("Estimated AH after cut: " .. FG.Money(t.ah), 1, 0.8, 0.2)
         if t.lowDemand > 0 then GameTooltip:AddLine("Low demand (included in vendor): " .. t.lowDemand .. " units", 1, 0.8, 0.2) end
         if t.unknownDemand > 0 then GameTooltip:AddLine("AH units with unknown demand: " .. t.unknownDemand, 1, 0.8, 0.2) end
-        GameTooltip:AddLine("Projected total: " .. FG.Money(t.projected), 1, 0.8, 0.2)
+        GameTooltip:AddLine("Confirmed vendor sales: " .. FG.Money(t.sales), 1, 1, 1)
+        GameTooltip:AddLine("Gross: " .. FG.Money(t.gross) .. " / Discarded: " .. FG.Money(t.discarded) .. " / Used: " .. FG.Money(t.consumed), 1, 1, 1, true)
+        GameTooltip:AddLine("Estimated profit/hour: " .. FG.Money(t.profitHour), 1, 1, 1)
+        if record.warnings.removal then GameTooltip:AddLine(record.warnings.removal, 1, 0.7, 0.2, true) end
+        GameTooltip:AddLine("Estimated net: " .. FG.Money(t.projected), 1, 0.8, 0.2)
         GameTooltip:AddLine("Item value: drops " .. FG.Money(t.sources.loot) .. " / gathering, containers " .. FG.Money(t.sources.gathering) .. " / quests " .. FG.Money(t.sources.quest), 0.8, 0.8, 0.8, true)
         if t.pending > 0 then GameTooltip:AddLine(t.pending .. " item(s) awaiting valuation", 1, 0.6, 0.2) end
         local shown = 0
         for _, row in ipairs(t.rows) do
             if row.value.route == "AH" and shown < 3 then
                 shown = shown + 1
-                GameTooltip:AddLine("AH: " .. (row.entry.displayLink or row.entry.link) .. " x" .. row.entry.quantity .. " (advantage " .. FG.Money(row.value.upside) .. ")", 1, 0.8, 0.2, true)
+                GameTooltip:AddLine("AH: " .. (row.entry.displayLink or row.entry.link) .. " x" .. row.remaining .. " (advantage " .. FG.Money(row.value.upside) .. ")", 1, 0.8, 0.2, true)
             end
         end
     elseif FG.character.mode == "armed" then
         GameTooltip:AddLine("Waiting for a confirmed kill or first confirmed corpse loot.", 1, 1, 1, true)
     else GameTooltip:AddLine("Press Play to arm a fresh session.", 1, 1, 1) end
-    GameTooltip:AddLine("Estimate uses cached prices; excludes expenses and failed-listing costs.", 0.7, 0.7, 0.7, true)
+    GameTooltip:AddLine("Net excludes outside expenses. Profit deducts tracked costs. AH sales are estimates.", 0.7, 0.7, 0.7, true)
     GameTooltip:AddLine(FG.XPBar.status or "Waiting for Blizzard XP bar.", 0.7, 0.7, 0.7, true)
     GameTooltip:Show()
 end
@@ -253,7 +257,7 @@ local function CreateJournal()
     UI.filters.maximum = Edit(panel, 330, -78, 45, "Max level", filterChanged)
     UI.filters.location = Edit(panel, 395, -78, 240, "Location / name", filterChanged)
     Text(panel, "Location / session", 20, -130, 420)
-    for _, sort in ipairs({ { "XP/h", "xpHour", 470 }, { "Est g/h", "goldHour", 580 }, { "Vendor g/h", "vendorHour", 690 }, { "Active", "active", 800 } }) do
+    for _, sort in ipairs({ { "XP/h", "xpHour", 470 }, { "Net g/h", "goldHour", 580 }, { "Vendor g/h", "vendorHour", 690 }, { "Active", "active", 800 } }) do
         local key = sort[2]
         Button(panel, sort[1], sort[3], -123, 82, function()
             if UI.sort == key then UI.descending = not UI.descending else UI.sort, UI.descending = key, true end
@@ -297,7 +301,7 @@ local function CreateSettings()
     scroll:SetPoint("TOPLEFT", 8, -8)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     local panel = CreateFrame("Frame", nil, scroll)
-    panel:SetSize(560, 600)
+    panel:SetSize(560, 720)
     scroll:SetScrollChild(panel)
     Text(panel, "Forever Grind", 16, -18, 520, 16)
     local y = -54
@@ -310,10 +314,19 @@ local function CreateSettings()
         check:SetScript("OnShow", function() check:SetChecked(FG.db.settings[key]) end)
         check:SetScript("OnClick", function()
             FG.db.settings[key] = check:GetChecked() == true
-            FG.Changed(); FG.XPBar:Refresh(); UI.Refresh()
+            FG.Advisor.Refresh(); FG.Changed(); FG.XPBar:Refresh(); UI.Refresh()
         end)
         y = y - 34
     end
+    local advisor = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+    advisor:SetSize(26, 26); advisor:SetPoint("TOPLEFT", 14, -520)
+    Text(advisor, "Loot Advisor", 30, -7, 160)
+    advisor:SetScript("OnShow", function() advisor:SetChecked(FG.db.settings.advisor) end)
+    advisor:SetScript("OnClick", function()
+        FG.db.settings.advisor = advisor:GetChecked() == true
+        FG.Advisor.Refresh()
+    end)
+    Text(panel, "Hover highlighted loot to compare open bags. Gold marks the cheapest stack. Press Ctrl + Alt over a bag item to toggle protection.", 18, -568, 524)
     UI.priceSource = Button(panel, "", 205, -56, 332, function()
         local _, order = FG.PriceOptions()
         local current = FG.db.settings.priceSource
@@ -322,18 +335,23 @@ local function CreateSettings()
         end
         FG.SetPriceSource("Auto")
     end, "Click to cycle through Auto and loaded AH addons. Age limits apply only to dated quotes.")
+    local gain = Edit(panel, 314, -522, 168, "Minimum gain (silver)")
     local cut = Edit(panel, 18, -204, 100, "AH cut (%)")
     local age = Edit(panel, 150, -204, 150, "Max quote age (hours)")
     local scale = Edit(panel, 332, -204, 100, "Bar scale (0.6–2)")
     panel:SetScript("OnShow", function()
+        gain:SetText(tostring(FG.db.settings.minGain))
         cut:SetText(tostring(FG.db.settings.ahCut)); age:SetText(tostring(FG.db.settings.maxPriceAge * 24)); scale:SetText(tostring(FG.db.settings.scale))
     end)
-    Button(panel, "Apply", 18, -254, 90, function()
+    local function Apply()
+        FG.db.settings.minGain = math.max(0, tonumber(gain:GetText()) or FG.db.settings.minGain)
         FG.db.settings.ahCut = math.max(0, math.min(100, tonumber(cut:GetText()) or FG.db.settings.ahCut))
         FG.db.settings.maxPriceAge = math.max(0, math.min(168, tonumber(age:GetText()) or FG.db.settings.maxPriceAge * 24)) / 24
         FG.db.settings.scale = math.max(0.6, math.min(2, tonumber(scale:GetText()) or FG.db.settings.scale))
-        UI.ApplyPosition(); FG.Changed(); UI.Refresh()
-    end)
+        FG.Advisor.Refresh(); UI.ApplyPosition(); FG.Changed(); UI.Refresh()
+    end
+    Button(panel, "Apply", 18, -254, 90, Apply)
+    Button(panel, "Apply", 196, -520, 90, Apply)
     Button(panel, "Reset bar position", 124, -254, 160, function()
         local key = UI.ellesmere and "ellesmerePosition" or "position"
         FG.db.settings[key] = nil
@@ -342,7 +360,7 @@ local function CreateSettings()
     UI.settingsStatus = Text(panel, "", 18, -306, 530)
     Text(panel, (UI.ellesmere and FG.EUI.setup or "Classic uses Blizzard's XP bar when visible.") .. "\n\n"
         .. "Settings are account-wide. Unfinished sessions remain per character. In-game scans update live. Reload for new companion snapshots. "
-        .. "Missing or stale quotes use vendor fallback. Estimates exclude expenses and failed listings.\n\n"
+        .. "Missing or stale quotes use vendor fallback. Profit includes tracked costs only.\n\n"
         .. "/fg opens the journal. /fg settings opens settings. /fg play, pause, stop, save control sessions.", 18, -402, 530)
     UI.category = Settings.RegisterCanvasLayoutCategory(host, FG.title)
     Settings.RegisterAddOnCategory(UI.category)
@@ -368,7 +386,7 @@ function UI.Refresh()
     local record, mode = FG.character.current, FG.character.mode
     local t = record and FG.Totals(record)
     UI.xp:SetText("XP/h " .. (t and record.active >= 1 and FG.Short(t.xpHour) or "—"))
-    UI.gold:SetText("Est/h " .. (t and record.active >= 1 and string.format("%.2fg", t.goldHour / 10000) or "—"))
+    UI.gold:SetText("Net/h " .. (t and record.active >= 1 and string.format("%.2fg", t.goldHour / 10000) or "—"))
     UI.kills:SetText("Kills/h " .. (t and t.killsHour and record.active >= 1 and
         (string.format("%.1f", t.killsHour) .. (t.killsPartial and "*" or "")) or "—"))
     UI.clock:SetText(record and FG.Duration(record.active) or (mode == "armed" and "Armed" or "Stopped"))

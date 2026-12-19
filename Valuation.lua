@@ -67,8 +67,12 @@ function Value.Item(entry, settings, quote, haul)
     return result
 end
 
+function Value.Remaining(entry)
+    return entry.quantity - (entry.discarded or 0) - (entry.sold or 0) - (entry.used or 0)
+end
+
 function Value.Total(record, settings, quoteProvider, source, fallback)
-    local total = { baseline = 0, vendor = 0, ah = 0, projected = 0, pending = 0, quantity = 0, rows = {},
+    local total = { discarded = 0, consumed = 0, sales = 0, baseline = 0, vendor = 0, ah = 0, projected = 0, pending = 0, quantity = 0, rows = {},
         coin = record.coin.loot + record.coin.quest, lowDemand = 0, lowDemandVendor = 0,
         unknownDemand = 0, unknownAge = 0, sources = { loot = 0, gathering = 0, quest = 0 } }
     if record.closed then
@@ -88,32 +92,50 @@ function Value.Total(record, settings, quoteProvider, source, fallback)
     local haul = {}
     for _, entry in pairs(record.items) do
         if entry.auctionable and not entry.bindingPending then
-            haul[entry.link] = (haul[entry.link] or 0) + entry.quantity
+            haul[entry.link] = (haul[entry.link] or 0) + Value.Remaining(entry)
         end
     end
     for _, entry in pairs(record.items) do
         local quote
         if record.closed then quote = entry.quote elseif enabled then quote = quoteProvider(entry, source) end
-        local value = Value.Item(entry, settings, quote, haul[entry.link])
-        total.quantity = total.quantity + entry.quantity
+        local remaining = Value.Remaining(entry)
+        local retained = entry
+        if remaining ~= entry.quantity then
+            retained = setmetatable({ quantity = remaining }, { __index = entry })
+        end
+        local value = Value.Item(retained, settings, quote, haul[entry.link])
+        if remaining == 0 then
+            value = { route = "removed", reason = "No units left to sell", vendor = 0, ah = 0, upside = 0 }
+        end
+        local sold = entry.proceeds or 0
+        total.sales = total.sales + sold
+        total.discarded = total.discarded + (entry.discardValue or 0)
+        total.consumed = total.consumed + (entry.useValue or 0)
+        total.quantity = total.quantity + remaining
         total.pending = total.pending + (value.pending or 0)
         total.baseline = total.baseline + (value.vendor or 0)
         total.vendor = total.vendor + (value.route ~= "AH" and value.vendor or 0)
         total.ah = total.ah + (value.ah or 0)
         if value.demand == "Low" then
-            total.lowDemand = total.lowDemand + entry.quantity
+            total.lowDemand = total.lowDemand + remaining
             total.lowDemandVendor = total.lowDemandVendor + value.vendor
         elseif value.route == "AH" then
-            if value.demand == "Unknown" then total.unknownDemand = total.unknownDemand + entry.quantity end
-            if quote.age == nil then total.unknownAge = total.unknownAge + entry.quantity end
+            if value.demand == "Unknown" then total.unknownDemand = total.unknownDemand + remaining end
+            if quote.age == nil then total.unknownAge = total.unknownAge + remaining end
         end
         local earned = value.route == "AH" and value.ah or (value.vendor or 0)
-        total.sources[entry.source] = (total.sources[entry.source] or 0) + earned
-        total.rows[#total.rows + 1] = { entry = entry, value = value, quote = quote,
+        total.sources[entry.source] = (total.sources[entry.source] or 0) + earned + sold
+        total.rows[#total.rows + 1] = { entry = entry, remaining = remaining, value = value, quote = quote,
             fallback = quote and quote.fallback or total.fallback }
     end
+    total.baseline = total.baseline + total.sales
     total.floor = total.coin + total.baseline
-    total.projected = total.coin + total.vendor + total.ah
+    total.projected = total.coin + total.vendor + total.ah + total.sales
+    local costs = record.costs or {}
+    total.gross = total.projected + total.discarded + total.consumed
+    total.profit = total.projected - (costs.inventory or 0) - (costs.supplies or 0) - (costs.repairs or 0)
+    total.grossHour = record.active > 0 and total.gross * 3600 / record.active or 0
+    total.profitHour = record.active > 0 and total.profit * 3600 / record.active or 0
     total.xp = record.xp.combat + record.xp.quest + record.xp.other
     if record.route then
         total.kills = #record.route.kills

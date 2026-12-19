@@ -14,10 +14,11 @@ function Session:Start(now, epoch, context)
         levelStart = context.level, levelEnd = context.level, startedAt = epoch,
         startLocation = FG.Copy(context.location), active = 0, paused = 0,
         xp = { combat = 0, quest = 0, other = 0 }, coin = { loot = 0, quest = 0 },
-        items = {}, zones = {}, warnings = {} }
+        items = {}, zones = {}, warnings = {}, tracksInventory = true }
     self.db.nextID = self.db.nextID + 1
     self.character.current, self.character.mode = record, "running"
     self.lastTick, self.lastLocation = now, FG.Copy(context.location)
+    if FG.model == self then FG.Inventory.Start() end
     FG.Route.Ensure(record)
     FG.Route.Sample(record, context.location, true)
     return record
@@ -53,6 +54,7 @@ function Session:Play(now, epoch, location)
         record.paused = record.paused + math.max(0, epoch - (record.pauseEpoch or epoch))
         record.pauseEpoch = nil
         self.character.mode = "running"
+        if FG.model == self then FG.Inventory.Start() end
         self.lastTick, self.lastLocation = now, FG.Copy(location)
         FG.Route.Ensure(record).generation = (record.route.generation or 1) + 1
         FG.Route.Break(record)
@@ -86,6 +88,7 @@ function Session:Item(link, quantity, source)
         record.items[key] = entry
     end
     entry.quantity = entry.quantity + quantity
+    if FG.model == self then FG.Inventory.Receipt(record, entry, quantity) end
     return record, entry
 end
 

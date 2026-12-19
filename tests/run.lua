@@ -826,6 +826,7 @@ test("settings and item reports distinguish requested and active sources across 
     assert(R.itemLabels.demand:GetText():find("unknown", 1, true))
 end)
 
+assert(loadfile("tests/advisor.lua"))()(H, test, eq, near)
 assert(loadfile("tests/livepricing.lua"))()(H, test, eq, near)
 assert(loadfile("tests/estimates.lua"))()(H, test, eq, near)
 assert(loadfile("tests/routes.lua"))()(H, test, eq, near)
