@@ -9,8 +9,6 @@ local function scenario()
     w.items[2], w.items[3] = { vendor = 100, binding = 0 }, { vendor = 30, binding = 0 }
     w.bags = { stack(1, 2), stack(3, 1) }
     w.loot = { { link = "item:2", quantity = 1, source = "Creature-1" } }
-    e.C_Container.GetContainerNumFreeSlots = function() return 0, 0 end
-    e.C_Container.GetContainerItemQuestInfo = function() return { isQuestItem = false } end
     function w:delete(id)
         e.GetCursorInfo = function() return "item", id, "item:" .. id end
         self:emit("DELETE_ITEM_CONFIRM", "Item " .. id)
@@ -24,63 +22,16 @@ local function scenario()
     return w, w.FG, e
 end
 
-test("Advisor highlights full stacks, one cheapest slot, tooltip and clears on leave and close while armed", function()
-    local w, FG, e = scenario()
-    local loot = e.CreateFrame("Button")
-    loot.IsMouseOver = function() return true end
-    e.LootFrame = { ScrollBox = { ForEachFrame = function(_, visit)
-        visit({ Item = loot, GetSlotIndex = function() return 1 end })
-    end } }
-    local first, second = e.CreateFrame("Button"), e.CreateFrame("Button")
-    e.ContainerFrame1 = e.CreateFrame("Frame")
-    e.ContainerFrame1.size = 2
-    e.ContainerFrame1.GetID = function() return 0 end
-    e.ContainerFrame1Item1, e.ContainerFrame1Item2 = first, second
-    first.GetID = function() return 1 end
-    second.GetID = function() return 2 end
-    local function edge(parent)
-        for _, frame in ipairs(w.frames) do if frame.parent == parent and frame.color then return frame end end
-    end
-    w:emit("LOOT_OPENED"); w:advance(0.1)
-    eq(edge(loot).color[2], 1); eq(edge(first).color[1], 1); eq(edge(second).color[2], 1)
-    e.GameTooltip:SetLootItem(1)
-    e.GameTooltip:SetLootItem(1)
-    eq(#e.GameTooltip.lines, 3)
-    assert(e.GameTooltip.lines[3]:find("80c")); eq(FG.character.current, nil)
-    loot.IsMouseOver = function() return false end
-    w:advance(0.1); eq(edge(first):IsShown(), false); eq(edge(loot):IsShown(), true)
-    w:emit("LOOT_CLOSED"); eq(edge(loot):IsShown(), false)
-end)
-
-test("Advisor skips free bags, stack room, protected, quest, bound, unknown and unprofitable items", function()
-    local w, FG, e = scenario()
-    local function offered()
-        FG.Advisor.Build()
-        return FG.Advisor.Offers("item:1") ~= nil
-    end
-    eq(offered(), true)
-    w.bags[1].stackCount = 10; eq(offered(), false)
-    w.bags[1].stackCount = 2; w.bags[2] = stack(2, 19); eq(offered(), false)
-    w.bags[2].stackCount = 20; eq(offered(), true)
-    FG.db.settings.minGain = 1; eq(offered(), false)
-    FG.db.settings.minGain = 0; FG.db.settings.protected[1] = true; eq(offered(), false)
-    FG.db.settings.protected[1] = nil; w.bags[1].isBound = true; eq(offered(), false)
-    w.bags[1].isBound = false; w.items[1].vendor = nil; eq(offered(), false)
-    w.items[1].vendor = 10; e.C_Container.GetContainerItemQuestInfo = function() return { questID = 42 } end
-    eq(offered(), false)
-    e.C_Container.GetContainerItemQuestInfo = function() return {} end
-    e.C_Container.GetContainerNumFreeSlots = function() return 1, 0 end; eq(offered(), false)
-end)
-
-test("Advisor applies fresh AH estimates to the outgoing stack and falls back on stale data", function()
-    local w, FG = scenario()
-    w:setMarketQuote(100, 1); FG.Advisor.Build(); eq(FG.Advisor.Offers("item:1"), nil)
-    w:setMarketQuote(100, 4); FG.Advisor.Build(); assert(FG.Advisor.Offers("item:1"))
-end)
+local function offer(w)
+    w.env.ForeverMarketWatchAPI = { GetLootOffers = function(key)
+        if key == "item:1" then return { ["item:2"] = { quantity = 1, price = 100 } } end
+    end }
+end
 
 test("Confirmed mixed-stack swap counts receipt once and separates starting inventory", function()
     local w, FG = scenario()
     local r = w:start()
+    offer(w)
     local old = w:receipt(1, 1)
     w:emit("LOOT_OPENED"); w:advance(0.1)
     w:delete(1); w.bags[1] = stack(2, 1)
@@ -162,6 +113,7 @@ end)
 
 test("Reopening different loot never credits an earlier swap", function()
     local w, FG = scenario()
+    offer(w)
     local r = w:start(); w:emit("LOOT_OPENED"); w:advance(0.1); w:delete(1)
     table.remove(w.bags, 1); w:emit("BAG_UPDATE_DELAYED"); w:advance(0.3)
     w:emit("LOOT_CLOSED"); w:emit("LOOT_OPENED"); w:receipt(2, 1)

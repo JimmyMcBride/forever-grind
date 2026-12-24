@@ -76,7 +76,7 @@ function Report:Overview(record, t)
     self:Row("vendorHour", "Baseline / hour", FG.Money(t.vendorHour), 440, 298)
     local _, bottom = self:Label("baselineNote", "The baseline is a comparison, not additional income.", 440, 330, 410, 11, MUTED)
     local notices = {}
-    if not record.tracksInventory then notices[#notices + 1] = "Inventory changes before the Loot Advisor update were not recorded." end
+    if not record.tracksInventory then notices[#notices + 1] = "Inventory changes were not recorded for this session." end
     if t.lowDemand > 0 then
         notices[#notices + 1] = "Low demand: " .. t.lowDemand .. " units counted at vendor value (" .. FG.Money(t.lowDemandVendor) .. ")."
     end
@@ -104,7 +104,7 @@ function Report:Overview(record, t)
         self:Row(row[1], row[2], FG.Money(row[3]), i > 6 and 440 or 0, y + 30 + ((i - 1) % 6) * 26, GOLD)
     end
     y = y + 204
-    self:Label("adviceHeading", "LOOT ADVISOR", 0, y, 410, 13)
+    self:Label("adviceHeading", "INVENTORY CHANGES", 0, y, 410, 13)
     self:Row("units", "Units discarded / slots freed", (costs.units or 0) .. " / " .. (costs.slots or 0), 0, y + 30)
     self:Row("swaps", "Matched swaps", tostring(costs.swaps or 0), 0, y + 56)
     self:Row("replaced", "Discarded in swaps", FG.Money(costs.replaced), 440, y + 4)

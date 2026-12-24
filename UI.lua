@@ -301,7 +301,7 @@ local function CreateSettings()
     scroll:SetPoint("TOPLEFT", 8, -8)
     scroll:SetPoint("BOTTOMRIGHT", -30, 8)
     local panel = CreateFrame("Frame", nil, scroll)
-    panel:SetSize(560, 720)
+    panel:SetSize(560, 530)
     scroll:SetScrollChild(panel)
     Text(panel, "Forever Grind", 16, -18, 520, 16)
     local y = -54
@@ -314,19 +314,10 @@ local function CreateSettings()
         check:SetScript("OnShow", function() check:SetChecked(FG.db.settings[key]) end)
         check:SetScript("OnClick", function()
             FG.db.settings[key] = check:GetChecked() == true
-            FG.Advisor.Refresh(); FG.Changed(); FG.XPBar:Refresh(); UI.Refresh()
+            FG.Changed(); FG.XPBar:Refresh(); UI.Refresh()
         end)
         y = y - 34
     end
-    local advisor = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
-    advisor:SetSize(26, 26); advisor:SetPoint("TOPLEFT", 14, -520)
-    Text(advisor, "Loot Advisor", 30, -7, 160)
-    advisor:SetScript("OnShow", function() advisor:SetChecked(FG.db.settings.advisor) end)
-    advisor:SetScript("OnClick", function()
-        FG.db.settings.advisor = advisor:GetChecked() == true
-        FG.Advisor.Refresh()
-    end)
-    Text(panel, "Hover highlighted loot to compare open bags. Gold marks the cheapest stack. Press Ctrl + Alt over a bag item to toggle protection.", 18, -568, 524)
     UI.priceSource = Button(panel, "", 205, -56, 332, function()
         local _, order = FG.PriceOptions()
         local current = FG.db.settings.priceSource
@@ -335,23 +326,19 @@ local function CreateSettings()
         end
         FG.SetPriceSource("Auto")
     end, "Click to cycle through Auto and loaded AH addons. Age limits apply only to dated quotes.")
-    local gain = Edit(panel, 314, -522, 168, "Minimum gain (silver)")
     local cut = Edit(panel, 18, -204, 100, "AH cut (%)")
     local age = Edit(panel, 150, -204, 150, "Max quote age (hours)")
     local scale = Edit(panel, 332, -204, 100, "Bar scale (0.6–2)")
     panel:SetScript("OnShow", function()
-        gain:SetText(tostring(FG.db.settings.minGain))
         cut:SetText(tostring(FG.db.settings.ahCut)); age:SetText(tostring(FG.db.settings.maxPriceAge * 24)); scale:SetText(tostring(FG.db.settings.scale))
     end)
     local function Apply()
-        FG.db.settings.minGain = math.max(0, tonumber(gain:GetText()) or FG.db.settings.minGain)
         FG.db.settings.ahCut = math.max(0, math.min(100, tonumber(cut:GetText()) or FG.db.settings.ahCut))
         FG.db.settings.maxPriceAge = math.max(0, math.min(168, tonumber(age:GetText()) or FG.db.settings.maxPriceAge * 24)) / 24
         FG.db.settings.scale = math.max(0.6, math.min(2, tonumber(scale:GetText()) or FG.db.settings.scale))
-        FG.Advisor.Refresh(); UI.ApplyPosition(); FG.Changed(); UI.Refresh()
+        UI.ApplyPosition(); FG.Changed(); UI.Refresh()
     end
     Button(panel, "Apply", 18, -254, 90, Apply)
-    Button(panel, "Apply", 196, -520, 90, Apply)
     Button(panel, "Reset bar position", 124, -254, 160, function()
         local key = UI.ellesmere and "ellesmerePosition" or "position"
         FG.db.settings[key] = nil

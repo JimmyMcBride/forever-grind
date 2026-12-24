@@ -81,10 +81,9 @@ Target: Forever **1.60.1.70959**, interface **16001**. Every checkbox below is *
 
 No game-client results have been recorded for this preview.
 
-## Loot Advisor and net earnings (0.5.0)
+## Inventory and net earnings (0.5.1)
 
-- Test open Blizzard bags, combined and separate where available, and a scrolling loot window. Check green loot icons, green alternatives, one pulsing gold stack, stable tooltip and cleanup after hover, paging, close or bag change. Repeat while paused and in combat. Check for blocked actions.
-- Compare free slots, specialized bags, several partial stacks, locked items, bound equipment, poor gear, quest items and uncached data. Toggle protection with Ctrl + Alt. Try both settings panels, minimum gain, vendor-only and fresh, stale and low-demand prices.
+- Check standalone Grind with no advisor controls or highlights, then enable Market Watch 0.6.9 for swap matching.
 - Use expendable test stacks. Cancel a deletion first. Confirm a partial deletion, then a full one with old and new units. Verify original counts, net, profit and matched swaps after the next drop. Repeat with loot closed or reopened. Check cursor and gamepad confirmation.
 - Compare vendor sale and buyback amounts, repair payment, potion use, banking, sorting, trade and crafting. Verify uncertain losses leave earnings unchanged and show a warning. Check rapid sales and immediate merchant close.
 - Pause, reload, resume, save and reprice. Verify frozen records, pre-upgrade history, pending item metadata, no duplicate losses, net sorting and negative profit formatting.

@@ -2,7 +2,7 @@
 
 XP-bar projections, recorded farming routes, mob history, and a compact session tracker for **WoW Forever 1.60.1, interface 16001**. Lua 5.1 addon with Classic and EllesmereUI interfaces. EllesmereUI, auction pricing addons, and TomTom are optional. No dependency on Grinding Made Simple or Questie.
 
-Version **0.5.0 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
+Version **0.5.1 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
 
 [First farm, FAQ and recovery](docs/SUPPORT.md) · [Report a problem](https://github.com/JimmyMcBride/forever-grind/issues/new/choose) · [MIT license](LICENSE) · [Credits](CREDITS.md)
 
@@ -69,15 +69,6 @@ Kill evidence combines localized named XP notifications with readable native `PA
 
 Routes belong to their sessions: Stop/Save closes them, Keep preserves them, and deletion or 21st-entry eviction removes them. Existing closed sessions say **Route and mob history were not recorded**. A pre-update unfinished session resumes with an explicit partial-history notice. Saved route data grows with the sessions you retain. A combined account-wide kill atlas, heatmaps, comparisons, automatic route following, and per-mob loot-value attribution are outside this version.
 
-## Loot Advisor
-
-When a drop needs a bag slot, a green outline means an eligible stack is worth less. Open Blizzard bags and hover the outlined loot icon to compare. Green marks cheaper stacks meeting your minimum gain. Pulsing gold marks the cheapest. The tooltip shows the estimated gain from replacing that entire stack. You always decide what to keep. Grind never deletes items or accepts a prompt.
-
-- Works without an active farm. In `/fg settings` or EllesmereUI, toggle **Loot Advisor** or set **Minimum gain (silver)**. Zero allows any positive gain.
-- Press **Ctrl + Alt** while hovering an open bag slot to protect or unprotect that item ID account-wide.
-- Candidates include unbound consumables, trade goods, poor junk and poor equipment. Locked, bound, quest, rare or better, unidentified and protected items are excluded. Protect anything you need for personal use. Custom bag or loot frames may not show outlines.
-- The same vendor and AH rules apply to both stacks. A missing AH price can underestimate an item. Check the tooltip before deleting anything. No advice appears when the loot fits existing stacks or a compatible empty slot.
-
 ## Loot estimates
 
 **Net gold/hour** is the default on the strip, journal and report. All hourly rates use active time. The ledger keeps original receipts for drops, gathering, containers, confirmed quest rewards and coin. Select a loot row to see the original quantity and outcomes. The displayed recommendation prices only remaining units.
@@ -93,7 +84,7 @@ Tracking starts or resumes with a bag snapshot. During active play, a deletion r
 
 Identical stacks are pooled. Removals use session units first, then other inventory. A consumed session item leaves net once. Only outside supplies reduce profit again. Live prices update retained items. Closing freezes the session. Older records have no retrospective loss data.
 
-The Overview shows the value gained from matched swaps separately. A swap requires a discarded candidate freeing a slot and a matching next receipt from the same loot window within ten seconds. That comparison never adds another payment.
+For bag highlights and swap matching, install [Forever Market Watch](https://github.com/JimmyMcBride/forever-market-watch) 0.6.9 or later. Configure **Loot Advisor** in `/fmw settings`. Keep both addons enabled on first login to import existing preferences. Grind tracks inventory changes independently and shows the value gained from matched swaps separately. A swap requires a discarded candidate freeing a slot and a matching next receipt from the same loot window within ten seconds. That comparison never adds another payment.
 
 Bag moves do not affect earnings. Unclassified losses keep their prior value with a warning, so banking, trades, crafting, missing events and very fast transactions can leave estimates incomplete. Purchases, deposits, mail, AH settlements, failed listings and activity while paused are outside tracking.
 
@@ -132,7 +123,7 @@ python3 tools/check.py
 python3 tools/package.py --smoke
 ```
 
-The package is `dist/ForeverGrind-0.5.0.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
+The package is `dist/ForeverGrind-0.5.1.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
 
 Modules: `Session.lua` state machine; `Parsing.lua` localized notifications/XP deltas; `Collector.lua` single acquisition pipeline; `Pricing.lua` AH source selection and quotes; `Valuation.lua` estimates; `Util.lua` storage/helpers; `Route.lua` movement and pure map calculations; `Kills.lua` identity/correlation and per-mob XP; `Map.lua` artwork, pooled rendering and optional navigation; `XPBar.lua` XP presentation; `Ellesmere.lua` plugin settings, styling, and Unlock Mode; `UI.lua` strip/settings/journal list; `Report.lua` structured session reports; `Core.lua` client event/API bridge. Visible timers/maps refresh at most twice per second, with immediate responses to user controls. Inventory checks are acquisition/bag-event driven, not continuous scans.
 

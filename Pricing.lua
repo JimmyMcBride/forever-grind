@@ -83,7 +83,6 @@ end
 
 function FG.SetPriceSource(name)
     FG.db.settings.priceSource = name
-    FG.Advisor.Refresh()
     FG.Changed()
     FG.UI.Refresh()
 end
@@ -198,7 +197,6 @@ function FG.WatchPrices(enabled)
     local api = LiveAPI()
     if unsubscribe or not api or type(api.Subscribe) ~= "function" then return end
     local ok, cancel = pcall(api.Subscribe, function(_, id)
-        FG.Advisor.Refresh()
         local record, settings = FG.character.current, FG.db.settings
         if not record or record.closed or not settings.marketWatch or FG.PriceSource(settings.priceSource) ~= MW then return end
         for _, entry in pairs(record.items) do

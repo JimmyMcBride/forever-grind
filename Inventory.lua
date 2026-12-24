@@ -18,7 +18,7 @@ local function Key(link)
 end
 
 function Inventory.Scan()
-    local counts, slots = {}, {}
+    local counts = {}
     for bag = 0, NUM_BAG_SLOTS or 4 do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
@@ -26,28 +26,27 @@ function Inventory.Scan()
                 local key = Key(info.hyperlink)
                 if key then
                     local item = { link = info.hyperlink, itemID = info.itemID, quantity = info.stackCount,
-                        bag = bag, slot = slot, bound = info.isBound, locked = info.isLocked, key = key }
-                    slots[#slots + 1] = item
+                        bound = info.isBound, key = key }
                     local group = counts[key]
                     if group then
                         group.quantity = group.quantity + item.quantity
                         group.stacks = group.stacks + 1
                         if group.bound ~= item.bound then group.bound = nil end
-                    else counts[key] = FG.Copy(item); counts[key].stacks = 1 end
+                    else item.stacks = 1; counts[key] = item end
                 end
             end
         end
     end
-    return counts, slots
+    return counts
 end
 
 function Inventory.Price(item, quantity)
-    local name, _, quality, _, _, _, _, stack, equip, _, vendor, class, subclass, binding = C_Item.GetItemInfo(item.link)
+    local name, _, quality, _, _, _, _, stack, _, _, vendor, class, _, binding = C_Item.GetItemInfo(item.link)
     if not name or not vendor or not binding or not stack or not quality or not class then return end
     local entry = { link = item.link, quantity = quantity, itemID = item.itemID, vendor = vendor,
         auctionable = item.bound == false and (binding == 0 or binding == 2 or binding == 3) }
     local value = FG.Value.Item(entry, FG.db.settings, entry.auctionable and FG.Quote(entry))
-    return value.route == "AH" and value.ah or value.vendor, quality, class, binding, stack, equip, subclass, value.route
+    return value.route == "AH" and value.ah or value.vendor
 end
 
 local function Costs(record)
@@ -228,7 +227,8 @@ function Inventory.Event(event, ...)
         for key, item in pairs(previous) do
             if (link and Key(link) == key) or (not link and C_Item.GetItemInfo(item.link) == name) then
                 if pendingDelete then pendingDelete = nil; break end
-                pendingDelete = { key = key, guid = guid, offer = FG.Advisor.Offers(key), window = lootWindow }
+                local offers = ForeverMarketWatchAPI and ForeverMarketWatchAPI.GetLootOffers
+                pendingDelete = { key = key, guid = guid, offer = offers and offers(key), window = lootWindow }
             end
         end
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
@@ -247,5 +247,3 @@ function Inventory.Event(event, ...)
         Schedule()
     end
 end
-
-Inventory.Key = Key

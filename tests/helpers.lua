@@ -19,7 +19,7 @@ end
 
 function H.pure()
     local FG = {}
-    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Inventory", "Advisor", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere" }) do H.load(FG, name .. ".lua") end
+    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Inventory", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere" }) do H.load(FG, name .. ".lua") end
     return FG
 end
 
@@ -241,7 +241,7 @@ function H.native(options)
     env.StatusTrackingBarManager = { barContainers = { { bars = { [1] = bar, [2] = w.reputation } } } }
     env.Auctionator = options.auctionator
     if options.ellesmere then env.EllesmereUI = options.ellesmere(w) end
-    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Inventory", "Advisor", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere", "Core" }) do H.load(FG, name .. ".lua", env) end
+    for _, name in ipairs({ "Util", "Route", "Kills", "Session", "Valuation", "Pricing", "Inventory", "Parsing", "Collector", "XPBar", "UI", "Report", "Map", "Ellesmere", "Core" }) do H.load(FG, name .. ".lua", env) end
     function w:emit(event, ...)
         for _, frame in ipairs(self.frames) do
             if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end

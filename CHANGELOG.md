@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1 — 2026-12-24
+
+- Move Loot Advisor to Forever Market Watch 0.6.9. Keep inventory and session reports in Grind, with optional swap matching.
+
 ## 0.5.0 — 2026-12-17
 
 - Add Loot Advisor and net gold/hour, with retained stacks, vendor sales, expense and swap details.
