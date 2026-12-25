@@ -556,6 +556,36 @@ test("bag update resolves receipt binding without continuous bag scanning", func
     eq(w.FG.Totals(r).ah, 95)
 end)
 
+test("reagent bag receipts use Market Watch proceeds in Riverglades loot and hourly estimates", function()
+    local w = H.native()
+    local prices = { [4234] = 285, [4304] = 524, [4402] = 3500 }
+    w.env.ForeverMarketWatchAPI = { Pricing = { version = 1, GetPrice = function(id)
+        return { verified = true, ask = prices[id], checked = w.epoch - 5943, sales24h = 2499 }
+    end } }
+    w.env.NUM_TOTAL_EQUIPPED_BAG_SLOTS = 5
+    w.env.C_Container.GetContainerNumSlots = function(bag) return bag == 5 and #w.bags or 0 end
+    w.bags = {}
+    local r = w:start()
+    for i, row in ipairs({ {4234, 10, 150}, {4304, 26, 300}, {4402, 1, 250} }) do
+        local id, count, vendor = unpack(row)
+        w.items[id] = { vendor = vendor, binding = 0 }
+        w:chat("CHAT_MSG_LOOT", "You receive loot: item:" .. id .. "x" .. count .. ".", 100 + i)
+        w.bags[i] = { itemID = id, hyperlink = "item:" .. id, stackCount = count, isBound = false }
+    end
+    w:advance(0.1)
+    w:emit("BAG_UPDATE_DELAYED")
+    r.active = 1072.439
+    local t = w.FG.Totals(r)
+    eq(t.ah, 18974); eq(t.vendor, 0); eq(t.floor, 9550)
+    for _, row in ipairs(t.rows) do eq(row.value.route, "AH") end
+    near(t.profitHour, 18974 * 3600 / r.active)
+    near(t.goldHour, t.profitHour)
+    eq(w.FG.Inventory.Scan()["item:4304"].quantity, 26)
+    w.FG.Action("stop")
+    w.env.ForeverMarketWatchAPI = nil
+    eq(w.FG.Totals(r).ah, 18974)
+end)
+
 test("mixed bound and unbound copies use conservative vendor fallback", function()
     local w = H.native()
     w.bags = { { itemID = 1, isBound = true }, { itemID = 1, isBound = false } }

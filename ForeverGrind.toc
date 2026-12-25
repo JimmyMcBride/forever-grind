@@ -3,7 +3,7 @@
 ## IconTexture: Interface\AddOns\ForeverGrind\Media\Icon
 ## Notes: Native XP-bar projections, farming sessions, loot estimates, and a shared location journal.
 ## Author: JimmyMcBride
-## Version: 0.5.1
+## Version: 0.5.2
 ## OptionalDeps: ForeverMarketWatch, Auctionator, TradeSkillMaster, Auc-Advanced, AuctionDB, NaowhForever, NaowhForever_QoL, ForeverLedger, TomTom, EllesmereUI
 ## SavedVariables: ForeverGrindDB
 ## SavedVariablesPerCharacter: ForeverGrindCharacterDB

@@ -69,7 +69,7 @@ end
 local function ReceiptBinding(entry)
     local id = ItemID(entry.link)
     local bound, unbound = false, false
-    for bag = 0, (NUM_BAG_SLOTS or 4) do
+    for bag = 0, NUM_TOTAL_EQUIPPED_BAG_SLOTS or NUM_BAG_SLOTS or 4 do
         for slot = 1, C_Container.GetContainerNumSlots(bag) do
             local info = C_Container.GetContainerItemInfo(bag, slot)
             if info and info.itemID == id and type(info.isBound) == "boolean" then

@@ -187,6 +187,43 @@ function FG.MarketStatus()
     return note .. "Vendor fallback after " .. limit .. "."
 end
 
+-- One quote per link per journal refresh, even when several farms share loot.
+function FG.JournalPrices()
+    local settings = FG.db.settings
+    local source = FG.PriceSource(settings.priceSource)
+    if not settings.marketWatch or source == "Vendor" then return end
+    local quotes = {}
+    local function quoteFor(entry)
+        if quotes[entry.link] == nil then quotes[entry.link] = FG.Quote(entry, source) or false end
+        return quotes[entry.link] or nil
+    end
+    local function lookup(entry)
+        if not entry.auctionable or entry.bindingPending or FG.Value.Remaining(entry) <= 0 then return end
+        return quoteFor(entry)
+    end
+    local function reprice(record)
+        local pricing = FG.Value.Settings(settings)
+        if record.pricing then pricing.ahCut = record.pricing.ahCut or pricing.ahCut end
+        -- Reuse live valuation without touching the saved receipts or their quotes.
+        local replay = { items = {}, active = record.active, coin = record.coin, xp = record.xp }
+        for key, entry in pairs(record.items) do
+            -- Older bag scans missed reagents. Only infer eligibility for items that never bind.
+            if entry.bindingPending and not entry.receiptBound and select(14, C_Item.GetItemInfo(entry.link)) == 0 then
+                entry = setmetatable({ bindingPending = false, auctionable = true }, { __index = entry })
+            end
+            replay.items[key] = entry
+        end
+        local total = FG.Value.Total(replay, pricing, lookup, source)
+        for _, row in ipairs(total.rows) do
+            if row.remaining > 0 and (row.entry.bindingPending or (row.entry.auctionable and not row.value.demand)) then
+                return total.goldHour, true
+            end
+        end
+        return total.goldHour, false
+    end
+    return reprice, quoteFor
+end
+
 local unsubscribe
 function FG.WatchPrices(enabled)
     if not enabled then
@@ -198,7 +235,15 @@ function FG.WatchPrices(enabled)
     if unsubscribe or not api or type(api.Subscribe) ~= "function" then return end
     local ok, cancel = pcall(api.Subscribe, function(_, id)
         local record, settings = FG.character.current, FG.db.settings
-        if not record or record.closed or not settings.marketWatch or FG.PriceSource(settings.priceSource) ~= MW then return end
+        if not settings.marketWatch or FG.PriceSource(settings.priceSource) ~= MW then return end
+        local ui = FG.UI
+        if ui.journal:IsShown() and ((ui.reportVisible and ui.selected.closed)
+            or (not ui.reportVisible and ui.tab ~= "current")) then
+            FG.Changed()
+            FG.UI.Refresh()
+            return
+        end
+        if not record or record.closed then return end
         for _, entry in pairs(record.items) do
             if not id or (entry.itemID or FG.ItemID(entry.link)) == id then
                 FG.Changed()

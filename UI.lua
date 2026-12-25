@@ -174,6 +174,7 @@ end
 function UI.RefreshJournal(currentTotals)
     if not UI.journal:IsShown() then return end
     UI.dirty = false
+    UI.nextReprice = GetTime() + 60
     if UI.selected then
         local exists = false
         for _, record in ipairs(FG.model:Records()) do if record == UI.selected then exists = true end end
@@ -190,6 +191,7 @@ function UI.RefreshJournal(currentTotals)
     local records = {}
     for _, record in ipairs(list) do if UI.Filter(record, filters) then records[#records + 1] = record end end
     -- Keep sort comparisons and visible rows on one valuation per farm per refresh.
+    local reprice = FG.JournalPrices()
     local totals = {}
     if currentTotals then totals[FG.character.current] = currentTotals end
     local function forRecord(record)
@@ -199,8 +201,15 @@ function UI.RefreshJournal(currentTotals)
         end
         return totals[record]
     end
+    local function nowHour(record)
+        local t = forRecord(record)
+        if not reprice or not record.closed then return t.goldHour end
+        if not t.nowHour then t.nowHour, t.partial = reprice(record) end
+        return t.nowHour
+    end
     table.sort(records, function(a, b)
         local function value(record)
+            if UI.sort == "nowHour" then return nowHour(record) end
             if UI.sort == "xpHour" or UI.sort == "goldHour" or UI.sort == "vendorHour" then return forRecord(record)[UI.sort] end
             return record[UI.sort] or 0
         end
@@ -221,6 +230,11 @@ function UI.RefreshJournal(currentTotals)
             row.subtitle:SetText(string.format("%s / %s · L%d–%d · %s", record.character, record.realm, record.levelStart, record.levelEnd, date("%m/%d %H:%M", record.startedAt)))
             row.xp:SetText(FG.Short(t.xpHour))
             row.gold:SetText(string.format("%.2fg", t.goldHour / 10000))
+            local now = nowHour(record)
+            local change = (now - t.goldHour) / 10000
+            row.now:SetText(reprice and string.format("%.2fg%s", now / 10000, t.partial and "*" or "") or "—")
+            row.delta:SetText(reprice and math.abs(change) >= 0.005 and string.format("%+.2fg", change) or "")
+            if change > 0 then row.delta:SetTextColor(0.4, 0.95, 0.55) else row.delta:SetTextColor(1, 0.48, 0.4) end
             row.vendor:SetText(string.format("%.2fg", t.vendorHour / 10000))
             row.active:SetText(FG.Duration(record.active))
         end
@@ -257,28 +271,36 @@ local function CreateJournal()
     UI.filters.maximum = Edit(panel, 330, -78, 45, "Max level", filterChanged)
     UI.filters.location = Edit(panel, 395, -78, 240, "Location / name", filterChanged)
     Text(panel, "Location / session", 20, -130, 420)
-    for _, sort in ipairs({ { "XP/h", "xpHour", 470 }, { "Net g/h", "goldHour", 580 }, { "Vendor g/h", "vendorHour", 690 }, { "Active", "active", 800 } }) do
+    for _, sort in ipairs({
+        { "XP/h", "xpHour", 425 }, { "Net g/h", "goldHour", 525, "Estimated net gold per hour at session close." },
+        { "Now g/h", "nowHour", 625, "Same loot, time and AH cut at current prices. Change from Net g/h appears below. * Some prices or binding details unavailable." },
+        { "Vendor g/h", "vendorHour", 725 }, { "Active", "active", 825 },
+    }) do
         local key = sort[2]
         Button(panel, sort[1], sort[3], -123, 82, function()
             if UI.sort == key then UI.descending = not UI.descending else UI.sort, UI.descending = key, true end
+            UI.page = 1
             UI.RefreshJournal()
-        end)
+        end, sort[4])
     end
     for index = 1, 10 do
         local row = CreateFrame("Button", nil, panel)
         row:SetSize(890, 35)
         row:SetPoint("TOPLEFT", 20, -151 - (index - 1) * 36)
         row:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight")
-        row.title = Text(row, "", 0, 0, 430)
+        row.title = Text(row, "", 0, 0, 395)
         row.title:SetWordWrap(false)
-        row.subtitle = Text(row, "", 0, -17, 430, 10)
+        row.subtitle = Text(row, "", 0, -17, 395, 10)
         row.subtitle:SetWordWrap(false)
-        row.xp = Text(row, "", 455, 0, 100)
+        row.xp = Text(row, "", 410, 0, 94)
         row.xp:SetTextColor(0.4, 0.75, 1)
-        row.gold = Text(row, "", 565, 0, 100)
+        row.gold = Text(row, "", 510, 0, 94)
         row.gold:SetTextColor(1, 0.8, 0.25)
-        row.vendor = Text(row, "", 675, 0, 100)
-        row.active = Text(row, "", 785, 0, 100)
+        row.now = Text(row, "", 610, 0, 94)
+        row.now:SetTextColor(1, 0.8, 0.25)
+        row.delta = Text(row, "", 610, -17, 94, 10)
+        row.vendor = Text(row, "", 710, 0, 94)
+        row.active = Text(row, "", 810, 0, 80)
         row:SetScript("OnClick", function() UI.Select(row.record); UI.RefreshJournal() end)
         UI.rows[index] = row
     end
@@ -286,6 +308,7 @@ local function CreateJournal()
     Button(panel, ">", 55, -520, 30, function() UI.page = UI.page + 1; UI.RefreshJournal() end)
     UI.pageText = Text(panel, "", 96, -525, 520)
     Text(panel, "Unsaved logs survive logout; oldest is removed when a 21st is added.", 20, -558, 615, 10)
+    Text(panel, "Now g/h uses current prices. * Vendor fallback for missing prices or binding data.  — AH pricing unavailable.", 20, -575, 895, 10)
     UI.emptyList = Text(panel, "No sessions match these filters. Select Current for an unfinished session, or record a new run.", 20, -190, 880, 13)
     UI.report = FG.Report.Create(UI)
     UI.report.frame:Hide()
@@ -385,7 +408,9 @@ function UI.Refresh()
     local status = UI.PricingStatus(t)
     UI.settingsStatus:SetText(status .. "\n" .. (FG.XPBar.status or "Waiting for Blizzard XP bar."))
     if FG.EUI.priceStatus then FG.EUI.priceStatus:SetText(status) end
-    if UI.dirty or UI.tab == "current" or UI.reportVisible then UI.RefreshJournal(t) end
+    local live = UI.reportVisible and UI.selected == record or not UI.reportVisible and UI.tab == "current"
+    if UI.dirty or live
+        or (UI.journal:IsShown() and GetTime() >= (UI.nextReprice or 0)) then UI.RefreshJournal(t) end
 end
 
 local function CreateFarmToggle(strip, controls)

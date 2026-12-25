@@ -4,6 +4,7 @@ Report.__index = Report
 FG.Report = Report
 
 local BLUE, GOLD, WHITE, MUTED = { 0.4, 0.75, 1 }, { 1, 0.8, 0.25 }, { 0.95, 0.95, 0.95 }, { 0.7, 0.73, 0.76 }
+local UP, DOWN = { 0.4, 0.95, 0.55 }, { 1, 0.48, 0.4 }
 local sources = { loot = "Drops", gathering = "Gathering / containers", quest = "Quest rewards" }
 
 function Report.Status(record, db, character)
@@ -167,6 +168,11 @@ function Report:ItemDetails(row)
     local e, value, quote = row.entry, row.value, row.quote
     local y = text("name", e.displayLink or e.name or e.link, 0, WHITE, 14)
     y = text("source", (sources[e.source] or e.source) .. " · quantity " .. e.quantity, y, MUTED)
+    if self.ui.selected.closed then
+        local before = row.before and FG.Money(row.before) or "Unavailable"
+        local now = row.now and FG.Money(row.now) or "Unavailable"
+        y = text("comparison", "AH per item at close  " .. before .. "\nAH per item now  " .. now, y, GOLD)
+    end
     if row.remaining < e.quantity then
         y = text("outcome", string.format("Kept %d · Sold %d · Discarded %d · Used %d", row.remaining, e.sold or 0, e.discarded or 0, e.used or 0), y, GOLD)
     end
@@ -197,9 +203,15 @@ function Report:ItemDetails(row)
     return y
 end
 
-function Report:Loot(t)
+local function unitPrice(quote, settings)
+    if not FG.Value.QuoteIssue(quote, settings.maxPriceAge) then return quote.price end
+end
+
+function Report:Loot(t, quoteFor)
+    local record = self.ui.selected
     for _, entry in ipairs({ { "itemHead", "Item", 0, 195 }, { "qtyHead", "Qty", 200, 40 }, { "routeHead", "Sell via", 245, 65 },
-        { "valueHead", "Est. value", 315, 108 }, { "upsideHead", "AH advantage", 435, 110 } }) do
+        { "valueHead", record.closed and "At close" or "Est. value", 315, 108 },
+        { "upsideHead", record.closed and "AH change/unit" or "AH advantage", 435, 110 } }) do
         self:Label(entry[1], entry[2], entry[3], 0, entry[4], 11, MUTED)
     end
     local selected, y = nil, 28
@@ -240,7 +252,20 @@ function Report:Loot(t)
         self:Label(key .. "Route", value.route == "removed" and "—" or value.route == "AH" and "AH" or value.route == "pending" and "Pending" or "Vendor", 245, y + 6, 65, 12, value.route == "AH" and GOLD or WHITE)
         local amount = value.route == "AH" and value.ah or value.vendor
         self:Label(key .. "Value", amount and FG.Money(amount) or "Pending", 315, y + 6, 108, 11, GOLD, "RIGHT")
-        self:Label(key .. "Upside", value.route == "AH" and ("+" .. FG.Money(value.upside)) or "—", 435, y + 6, 110, 11, GOLD, "RIGHT")
+        if record.closed then
+            row.before = unitPrice(row.quote, record.pricing or FG.db.settings)
+            row.now = quoteFor and unitPrice(quoteFor(e), FG.db.settings)
+            local change = row.before and row.now and row.now - row.before
+            local label, color = "—", MUTED
+            if change == 0 then label = "Unchanged"
+            elseif change then
+                label = (change > 0 and "+" or "") .. FG.Money(change)
+                color = change > 0 and UP or DOWN
+            end
+            self:Label(key .. "Change", label, 435, y + 6, 110, 11, color, "RIGHT")
+        else
+            self:Label(key .. "Upside", value.route == "AH" and ("+" .. FG.Money(value.upside)) or "—", 435, y + 6, 110, 11, GOLD, "RIGHT")
+        end
         y = y + 38
     end
     if #t.rows == 0 then self:Label("emptyLoot", "No items acquired in this session.", 0, 40, 540, 12, MUTED); y = 80 end
@@ -280,6 +305,13 @@ function Report:Refresh(totals)
     self.status:SetTextColor(unpack(status == "Running" and BLUE or (status == "Unsaved" or status == "Paused") and GOLD or WHITE))
     self.metrics.xpHour:SetText(FG.Short(t.xpHour))
     self.metrics.goldHour:SetText(FG.Money(t.goldHour))
+    local now, partial, quoteFor
+    if record.closed then
+        local reprice
+        reprice, quoteFor = FG.JournalPrices()
+        if reprice then now, partial = reprice(record) end
+    elseif t.priceSource ~= "Vendor" then now = t.goldHour end
+    self.metrics.nowHour:SetText(now and FG.Money(now) .. (partial and "*" or "") or "—")
     self.metrics.killsHour:SetText(t.killsHour and (string.format("%.1f", t.killsHour) .. (t.killsPartial and "*" or "")) or "—")
     self.metrics.active:SetText(FG.Duration(record.active))
     self.metrics.xp:SetText(tostring(t.xp))
@@ -297,7 +329,7 @@ function Report:Refresh(totals)
     local height
     if self.tab == "route" then self.route:Refresh(record); height = 1
     elseif self.tab == "overview" then height = self:Overview(record, t)
-    elseif self.tab == "loot" then height = self:Loot(t)
+    elseif self.tab == "loot" then height = self:Loot(t, quoteFor)
     else height = self:SessionDetails(record) end
     self.content:SetHeight(math.max(1, height))
     self.scroll:SetVerticalScroll(math.min(offset, math.max(0, height - self.scroll:GetHeight())))
@@ -318,10 +350,10 @@ function Report.Create(ui)
     self.location = Text(frame, "", 20, -122, 880, 12); self.location:SetWordWrap(false)
     self.status = Text(frame, "", 740, -80, 165, 13); self.status:SetJustifyH("RIGHT")
     for index, metric in ipairs({ { "xpHour", "XP / HOUR", BLUE }, { "goldHour", "NET GOLD / HOUR", GOLD },
-        { "killsHour", "KILLS / HOUR", WHITE }, { "active", "ACTIVE TIME", WHITE }, { "xp", "TOTAL XP", BLUE } }) do
-        local x = 20 + (index - 1) * 178
-        Text(frame, metric[2], x, -164, 168, 10):SetTextColor(unpack(MUTED))
-        local value = Text(frame, "", x, -184, 168, metric[1] == "goldHour" and 16 or 20)
+        { "nowHour", "CURRENT G / HOUR", GOLD }, { "killsHour", "KILLS / HOUR", WHITE }, { "active", "ACTIVE TIME", WHITE }, { "xp", "TOTAL XP", BLUE } }) do
+        local x = 20 + (index - 1) * 150
+        Text(frame, metric[2], x, -164, 145, 10):SetTextColor(unpack(MUTED))
+        local value = Text(frame, "", x, -184, 145, metric[3] == GOLD and 14 or 19)
         value:SetTextColor(unpack(metric[3])); value:SetWordWrap(false)
         self.metrics[metric[1]] = value
     end
@@ -363,7 +395,7 @@ function Report.Create(ui)
     ui.delete = Button(frame, "Delete", 808, -42, 100, function()
         if ui.selected and ui.selected.closed then StaticPopup_Show("FOREVER_GRIND_DELETE", nil, nil, ui.selected) end
     end)
-    Text(frame, "Gold values are estimates. Saved and unsaved reports retain their closing prices.", 20, -554, 880, 10):SetTextColor(unpack(MUTED))
+    Text(frame, "* Partial estimate. — Price unavailable. AH changes compare unit prices before the cut.", 20, -554, 880, 10):SetTextColor(unpack(MUTED))
     self.route = FG.Map.CreateReport(self)
     return self
 end

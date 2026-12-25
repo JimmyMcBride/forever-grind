@@ -42,6 +42,14 @@ local function demand(quote, quantity, limit)
     return "Observed"
 end
 
+function Value.QuoteIssue(quote, maxAge)
+    if not quote or not nonnegative(quote.price) or quote.price == 0 then
+        return quote and quote.fallback or "No cached AH quote. Using vendor value."
+    elseif not nonnegative(quote.age) and not (quote.age == nil and Value.Undated(quote.source)) then
+        return "Unknown quote age. Using vendor value."
+    elseif quote.age and quote.age > maxAge then return "Stale quote. Using vendor value." end
+end
+
 function Value.Item(entry, settings, quote, haul)
     local vendor = entry.vendor
     if vendor == nil then return { route = "pending", reason = "Waiting for item information", pending = entry.quantity } end
@@ -49,12 +57,8 @@ function Value.Item(entry, settings, quote, haul)
     if not Value.MarketEnabled(settings) then result.reason = "Market estimates disabled"
     elseif entry.bindingPending then result.reason = "Receipt binding unknown; vendor fallback"
     elseif not entry.auctionable then result.reason = "Bound or not auctionable"
-    elseif not quote or not nonnegative(quote.price) or quote.price == 0 then
-        result.reason = quote and quote.fallback or "No cached AH quote. Using vendor value."
-    elseif not nonnegative(quote.age) and not (quote.age == nil and Value.Undated(quote.source)) then
-        result.reason = "Unknown quote age. Using vendor value."
-    elseif quote.age and quote.age > settings.maxPriceAge then result.reason = "Stale quote. Using vendor value."
-    else
+    else result.reason = Value.QuoteIssue(quote, settings.maxPriceAge) end
+    if not result.reason then
         result.demand, result.reason = demand(quote, haul or entry.quantity, settings.maxPriceAge)
         if result.demand == "Low" then return result end
         local proceeds = math.floor(quote.price * entry.quantity * (1 - settings.ahCut / 100))

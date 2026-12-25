@@ -51,6 +51,103 @@ return function(H, test, eq, near)
         w:emit("PLAYER_LOGOUT"); eq(api.notify, nil)
     end)
 
+    test("journal compares current prices with frozen net and sorts without an active farm", function()
+        local w, record, q, api = fixture()
+        local FG, U = w.FG, w.FG.UI
+        FG.Action("save")
+        record.active, record.coin.loot = 3600, 1000
+        local other = FG.Copy(record)
+        other.id, other.items, other.coin.loot = "other", {}, 1400
+        FG.db.saved[2] = other
+        FG.db.settings.ahCut = 15
+        U.OpenJournal(); U.Select(nil); U.sort = "nowHour"; U.RefreshJournal()
+        eq(U.rows[1].record, other)
+        q.ask = 1000
+        api.notify("search", 1)
+        local row = U.rows[1]
+        eq(row.record, record); eq(row.gold:GetText(), "0.12g")
+        eq(row.now:GetText(), "0.29g"); eq(row.delta:GetText(), "+0.17g")
+        q.ask = 5
+        api.notify("scan")
+        eq(U.rows[2].record, record); eq(U.rows[2].now:GetText(), "0.10g")
+        eq(U.rows[2].delta:GetText(), "-0.02g")
+        q.stale = true
+        api.notify("scan")
+        eq(U.rows[2].now:GetText(), "0.10g*")
+        eq(record.items.a.quote.price, 100); eq(FG.Totals(record).goldHour, 1190)
+        FG.db.settings.marketWatch = false
+        U.RefreshJournal()
+        eq(row.now:GetText(), "—"); eq(row.delta:GetText(), "")
+    end)
+
+    test("unsaved projection reprices never-binding materials but preserves sold units and unknown gear", function()
+        local w, record, q = fixture()
+        local a = record.items.a
+        a.auctionable, a.bindingPending, a.sold, a.proceeds = false, true, 1, 50
+        w.FG.Action("stop")
+        record.active = 1800
+        local U = w.FG.UI
+        U.OpenJournal(); U.tab = "temporary"; U.Select(nil)
+        q.ask = 1000
+        U.RefreshJournal()
+        eq(U.rows[1].now:GetText(), "0.20g")
+        eq(w.FG.Totals(record).goldHour, 120); eq(a.bindingPending, true)
+        w.items[1].binding = 2
+        U.RefreshJournal()
+        eq(U.rows[1].now:GetText(), "0.01g*")
+    end)
+
+    test("closed report compares AH unit prices independently of stack size and vendor floor", function()
+        local w, record, q, api = fixture()
+        local FG, U = w.FG, w.FG.UI
+        FG.Action("save")
+        record.active = 1800
+        q.ask = 200
+        U.OpenJournal(); U.Select(record); U.RefreshJournal()
+        local R = U.report
+        eq(R.metrics.nowHour:GetText(), FG.Money(760))
+        eq(R.metrics.goldHour:GetText(), FG.Money(380))
+        R:SetTab("loot")
+        eq(R.labels.loot1Change:GetText(), "+0g 01s 00c")
+        R.lootRows[1].scripts.OnClick()
+        assert(R.itemLabels.comparison:GetText():find("0g 02s 00c", 1, true))
+        q.ask = 5
+        api.notify("search", 1)
+        eq(R.labels.loot1Change:GetText(), "-0g 00s 95c")
+        eq(R.metrics.nowHour:GetText(), FG.Money(40))
+        q.ask = 100
+        api.notify("scan")
+        eq(R.labels.loot1Change:GetText(), "Unchanged")
+        q.stale = true
+        api.notify("scan")
+        eq(R.labels.loot1Change:GetText(), "—")
+        eq(R.metrics.nowHour:GetText(), FG.Money(40) .. "*")
+        eq(record.items.a.quote.price, 100)
+        eq(R.metrics.goldHour:GetText(), FG.Money(380))
+        FG.db.settings.marketWatch = false
+        U.RefreshJournal()
+        eq(R.metrics.nowHour:GetText(), "—")
+    end)
+
+    test("unsaved loot compares by link even when current price order reverses", function()
+        local w = H.native()
+        local r = w:start()
+        w:setMarketQuote(200)
+        local prices = w.env.FMWData.items
+        prices[2] = { ask = 100 }
+        for i = 1, 3 do
+            r.items[i] = { link = "item:" .. i, source = "loot", quantity = 1, vendor = 10, auctionable = true }
+        end
+        w.FG.Action("stop")
+        prices[1].ask, prices[2].ask, prices[3] = 50, 300, { ask = 500 }
+        local U = w.FG.UI
+        U.OpenJournal(); U.Select(r); U.report:SetTab("loot")
+        local labels = U.report.labels
+        eq(labels.loot1Change:GetText(), "-0g 01s 50c")
+        eq(labels.loot2Change:GetText(), "+0g 02s 00c")
+        eq(labels.loot3Change:GetText(), "—")
+    end)
+
     test("live Market Watch never revives an unsafe quote from raw companion data", function()
         local w, record, q, api = fixture()
         w:setMarketQuote(999)

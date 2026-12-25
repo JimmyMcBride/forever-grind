@@ -2,7 +2,7 @@
 
 XP-bar projections, recorded farming routes, mob history, and a compact session tracker for **WoW Forever 1.60.1, interface 16001**. Lua 5.1 addon with Classic and EllesmereUI interfaces. EllesmereUI, auction pricing addons, and TomTom are optional. No dependency on Grinding Made Simple or Questie.
 
-Version **0.5.1 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
+Version **0.5.2 is a preview**. Automated and mocked integration checks pass; actual game behavior still needs the [in-game checklist](docs/IN_GAME_TESTING.md).
 
 [First farm, FAQ and recovery](docs/SUPPORT.md) · [Report a problem](https://github.com/JimmyMcBride/forever-grind/issues/new/choose) · [MIT license](LICENSE) · [Credits](CREDITS.md)
 
@@ -42,10 +42,10 @@ The strip has fixed columns for **XP/hour · estimated net gold/hour · kills/ho
 
 Use `/fg play`, `/fg pause`, `/fg stop`, `/fg save` and `/fg settings`. For help, `/fg diagnostics` prints a short support summary without character names, locations or farm notes.
 
-The journal filters character, realm, starting/ending level range, and location. Click XP/hour, estimated net gold/hour, vendor-baseline/hour, or active-time headings to sort. Selecting a session opens a full-width report with its name, character/realm, location, and status. Five headline figures stay visible: XP/hour, estimated net gold/hour, kills/hour, active time, and total XP.
+The journal filters character, realm, starting/ending level range, and location. Click a column heading to sort. Selecting a session opens a full-width report with its name, character/realm, location, and status. The report keeps XP/hour, recorded net gold/hour, current gold/hour, kills/hour, active time, and total XP visible across tabs.
 
 - **Overview:** aligned XP sources, an additive earnings breakdown, a separate vendor-only comparison, and data-status warnings. The comparison baseline is an alternative to AH estimates, not extra income.
-- **Loot:** item rows show quantity, vendor/AH recommendation, estimated value, and AH advantage. Select a row for source, vendor value, quote age, and the recommendation reason. Hover an item for its native tooltip.
+- **Loot:** Active sessions show the AH advantage over vendor value. Closed sessions keep the original recommendation and stack estimate alongside the AH price change per unit before the cut. Green gains and red losses compare usable quotes. A dash means a price is unavailable. Select a row to see both prices, the original recommendation, and its advantage over vendor value. Hover an item for its native tooltip.
 - **Session details:** timestamps, levels, recorded kill count, start/stop coordinates, active/paused time, wrapped notes, pricing assumptions, and visited zones sorted by active time.
 - **Route:** native map artwork, your traveled path, kill clusters, and a selectable/sortable mob table with counts, kills/hour, and confidently assigned combat XP.
 
@@ -70,6 +70,10 @@ Kill evidence combines localized named XP notifications with readable native `PA
 Routes belong to their sessions: Stop/Save closes them, Keep preserves them, and deletion or 21st-entry eviction removes them. Existing closed sessions say **Route and mob history were not recorded**. A pre-update unfinished session resumes with an explicit partial-history notice. Saved route data grows with the sessions you retain. A combined account-wide kill atlas, heatmaps, comparisons, automatic route following, and per-mob loot-value attribution are outside this version.
 
 ## Loot estimates
+
+**Now g/h** ranks saved and unsaved farms using the selected price source. Click the heading to see the highest estimate first. The signed change below compares it with **Net g/h** at session close. The estimate keeps the same active time, loot quantities, coin, vendor values, recorded sales and AH cut. It applies current prices, freshness and demand checks to remaining loot. For older receipts missing binding information, only items that never bind can regain AH eligibility. Original reports stay unchanged.
+
+An asterisk marks incomplete pricing or binding information. Those items use vendor value when known, so a decline can reflect missing data. A dash means AH estimates are disabled or no provider is available. The list refreshes on Market Watch updates and rechecks cached prices every minute while open.
 
 **Net gold/hour** is the default on the strip, journal and report. All hourly rates use active time. The ledger keeps original receipts for drops, gathering, containers, confirmed quest rewards and coin. Select a loot row to see the original quantity and outcomes. The displayed recommendation prices only remaining units.
 
@@ -123,7 +127,7 @@ python3 tools/check.py
 python3 tools/package.py --smoke
 ```
 
-The package is `dist/ForeverGrind-0.5.1.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
+The package is `dist/ForeverGrind-0.5.2.zip`, containing one `ForeverGrind/` directory. The adjacent `.zip.sha256` records its checksum. CI runs checks on pushes and pull requests. See the [release checklist](https://github.com/JimmyMcBride/forever-grind/blob/main/docs/RELEASE.md) for draft staging. Tests exercise pure calculations and a mocked client; they do not prove live-client API timing, taint safety, locale behavior, or visual appearance. `python3 tools/assets.py` regenerates the original map-dot texture; checks verify its exact reproduction.
 
 Modules: `Session.lua` state machine; `Parsing.lua` localized notifications/XP deltas; `Collector.lua` single acquisition pipeline; `Pricing.lua` AH source selection and quotes; `Valuation.lua` estimates; `Util.lua` storage/helpers; `Route.lua` movement and pure map calculations; `Kills.lua` identity/correlation and per-mob XP; `Map.lua` artwork, pooled rendering and optional navigation; `XPBar.lua` XP presentation; `Ellesmere.lua` plugin settings, styling, and Unlock Mode; `UI.lua` strip/settings/journal list; `Report.lua` structured session reports; `Core.lua` client event/API bridge. Visible timers/maps refresh at most twice per second, with immediate responses to user controls. Inventory checks are acquisition/bag-event driven, not continuous scans.
 

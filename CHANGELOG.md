@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2 — 2026-12-24
+
+- Compare farms at current auction prices with sortable Now g/h and signed changes. Reports keep their recorded estimates.
+- See current gold per hour in the session overview and compare AH unit prices in Loot. Missing quotes appear as a dash.
+- Include the reagent bag when checking item binding and inventory changes so eligible materials can use AH prices.
+
 ## 0.5.1 — 2026-12-24
 
 - Move Loot Advisor to Forever Market Watch 0.6.9. Keep inventory and session reports in Grind, with optional swap matching.

@@ -81,6 +81,12 @@ Target: Forever **1.60.1.70959**, interface **16001**. Every checkbox below is *
 
 No game-client results have been recorded for this preview.
 
+## Farm comparisons (0.5.2)
+
+- Loot unbound materials into the reagent bag with fresh AH prices above vendor after fees. Check the AH recommendation and net rate, then save the session.
+- Refresh the same items in Market Watch. Sort saved and unsaved sessions by Now g/h. Compare the overview to the list and confirm recorded rates stay fixed.
+- Check rising, falling, unchanged and missing unit prices in Loot. Select an item to compare both quotes. Verify the six metrics fit in Classic and EllesmereUI.
+
 ## Inventory and net earnings (0.5.1)
 
 - Check standalone Grind with no advisor controls or highlights, then enable Market Watch 0.6.9 for swap matching.
